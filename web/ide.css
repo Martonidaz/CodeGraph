@@ -137,3 +137,9 @@ body{font-family:"Segoe UI Variable","Segoe UI",Inter,system-ui,-apple-system,sa
 .editor-caixa{width:34%}
 @media (max-width:1750px){#projeto-nome{display:none}}
 
+
+.vmodo{position:absolute;bottom:12px;right:12px;display:flex;gap:6px;align-items:center;z-index:2;background:#141922cc;border:1px solid var(--ln);border-radius:10px;padding:4px;backdrop-filter:blur(6px)}
+.no.mais rect{fill:#141c2a;stroke:var(--code);stroke-dasharray:4 3}.no.mais text{fill:var(--code)}
+.no.novo rect{animation:brilho 1.2s ease-out}
+@keyframes brilho{from{stroke:#ffd84d;stroke-width:4}}
+@media (prefers-reduced-motion: reduce){.no.novo rect{animation:none}}

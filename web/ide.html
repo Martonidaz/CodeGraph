@@ -55,6 +55,14 @@
         <label class="chip c-ext"><input type="checkbox" id="ver-externos" checked> 📦 bibliotecas de fora</label>
         <span id="crumb" class="chip"></span>
       </div>
+      <div class="vmodo">
+        <div class="seg" role="radiogroup" aria-label="Exibição">
+          <button role="radio" data-modo="completo" aria-checked="true" title="Mostra o grafo inteiro">Completo</button>
+          <button role="radio" data-modo="progressivo" aria-checked="false" title="Começa pelo essencial e revela uma camada por clique">Progressivo</button>
+        </div>
+        <button id="mais-camada" class="mini" hidden title="Revelar a próxima camada">+ camada</button>
+        <button id="recolher-passo" class="mini" hidden title="Desfazer a última revelação">↶ recolher</button>
+      </div>
       <div class="vzoom"><button id="zoom-mais" class="mini" aria-label="Aproximar">+</button><button id="zoom-menos" class="mini" aria-label="Afastar">−</button><button id="zoom-ajustar" class="mini" aria-label="Ajustar à tela">⤢</button><button id="tela-cheia" class="mini" aria-label="Tela cheia (F)" title="Tela cheia (F)">⛶</button></div>
       <div id="erros" class="erros" role="alert"></div>
       <svg id="grafo" role="img" aria-label="Grafo da visão atual"><g id="camada"></g></svg>

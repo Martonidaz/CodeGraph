@@ -128,6 +128,22 @@ def test_primeira_vez_interface_enxuta_sem_telas(pg):
     assert "recolhido" not in pg.get_attribute('[data-painel="inspetor"]', "class"), "selecionar abre o inspetor"
 
 
+def test_modo_progressivo(pg):
+    pg.wait_for_selector("#grafo .no")
+    total = pg.locator("#grafo .no").count()
+    pg.click('[data-modo="progressivo"]')
+    assert pg.locator("#grafo .no:not(.mais)").count() == 1            # começa só por main
+    assert pg.locator("#grafo .no.mais").count() == 1
+    pg.click("#grafo .no.mais")
+    assert pg.locator("#grafo .no.novo").count() >= 1
+    pg.click("#mais-camada"); pg.click("#mais-camada")
+    assert pg.locator("#grafo .no:not(.mais)").count() == total - 2    # loja e loja.servicos são isolados
+    pg.click("#recolher-passo")
+    assert pg.locator("#grafo .no:not(.mais)").count() < total - 2
+    pg.click('[data-modo="completo"]')
+    assert pg.locator("#grafo .no").count() == total
+
+
 def test_tela_cheia(pg):
     pg.wait_for_selector("#grafo .no")
     pg.click("#tela-cheia")

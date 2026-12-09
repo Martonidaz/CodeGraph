@@ -16,6 +16,7 @@ const est = {
   buffers: {}, salvos: {}, simbolos: {}, pedido: 0, timer: null,
   grafo: { nos: [], arestas: [] }, sel: null, ocultos: new Set(),
   passos: [], passo: -1, tocando: null, zoom: null,
+  modo: localStorage.getItem("cg.modo") || "completo", revelados: new Set(), historico: [], novos: new Set(),
   paineis: JSON.parse(localStorage.getItem("cg.paineis") || "{}"),   // {nome: true se recolhido}
   expandidos: new Set(JSON.parse(localStorage.getItem("cg.arvore") || "[]")),
 };
@@ -198,7 +199,10 @@ async function analisar() {
   if (est.nivel !== "modulos") Object.assign(d, { caminho: est.aberto, texto: est.buffers[est.aberto], funcao: est.funcao });
   const r = await api("/api/analisar", d);
   if (meu !== est.pedido) return;
+  const chave = est.nivel + "|" + est.aberto + "|" + est.funcao, mudouGrafo = est.chaveGrafo !== chave;
+  est.chaveGrafo = chave;
   est.grafo = r;
+  if (mudouGrafo) reiniciarProgressivo();
   est.passos = [...r.nos].sort((a, b) => a.y - b.y || a.x - b.x).map(n => n.id);
   if (est.passo >= est.passos.length) est.passo = est.passos.length - 1;
   if (est.sel && !r.nos.some(n => n.id === est.sel)) est.sel = null;
@@ -207,6 +211,37 @@ async function analisar() {
   const ne = Object.keys(r.erros || {}).length;
   status(ne ? `${ne} arquivo(s) com erro de sintaxe` : `${r.nos.length} nós · ${r.arestas.length} arestas`);
 }
+
+// ---------- exibição progressiva (leitura 2): começa pelas raízes e revela uma camada por clique ----------
+function raizes() {
+  const r = est.grafo, temEntrada = new Set(r.arestas.map(a => a.destino));
+  const comSaida = new Set(r.arestas.map(a => a.origem));
+  let rz = r.nos.filter(n => !temEntrada.has(n.id) && comSaida.has(n.id)).map(n => n.id);
+  if (est.nivel === "fluxo") rz = r.nos.filter(n => n.rotulo.endsWith("Início")).map(n => n.id);
+  return rz.length ? rz : r.nos.slice(0, 1).map(n => n.id);
+}
+function filhosOcultos(id) {
+  return [...new Set(est.grafo.arestas.filter(a => a.origem === id && !est.revelados.has(a.destino)).map(a => a.destino))];
+}
+function reiniciarProgressivo() { est.revelados = new Set(raizes()); est.historico = []; est.novos = new Set(); }
+function revelar(ids) {
+  const novos = ids.filter(i => !est.revelados.has(i)); if (!novos.length) return;
+  est.historico.push(novos); novos.forEach(i => est.revelados.add(i)); est.novos = new Set(novos);
+  desenhar(); desenharTimeline();
+}
+function proximaCamada() { revelar([...est.revelados].flatMap(filhosOcultos)); }
+function recolherPasso() {
+  const ult = est.historico.pop(); if (!ult) return;
+  ult.forEach(i => est.revelados.delete(i)); est.novos = new Set(); desenhar(); desenharTimeline();
+}
+function trocarModo(m) {
+  est.modo = m; localStorage.setItem("cg.modo", m);
+  $$("[data-modo]").forEach(b => b.setAttribute("aria-checked", b.dataset.modo === m));
+  $("#mais-camada").hidden = $("#recolher-passo").hidden = m !== "progressivo";
+  reiniciarProgressivo(); est.zoom = null; desenhar(); desenharTimeline();
+}
+$$("[data-modo]").forEach(b => b.onclick = () => trocarModo(b.dataset.modo));
+$("#mais-camada").onclick = proximaCamada; $("#recolher-passo").onclick = recolherPasso;
 
 // ---------- desenho do grafo (com zoom e arrasto) ----------
 function ocultoNo(id) {
@@ -221,9 +256,20 @@ function desenhar() {
     `<marker id="s-${t}" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="${c}"/></marker>`).join("")}</defs>`);
   g.innerHTML = "";
   $("#erros").textContent = Object.entries(r.erros || {}).map(([c, m]) => `${c}: ${m}`).join("\n");
-  const visiveis = r.nos.filter(n => !ocultoNo(n.id)), pos = Object.fromEntries(visiveis.map(n => [n.id, n]));
+  const prog = est.modo === "progressivo";
+  const visiveis = r.nos.filter(n => !ocultoNo(n.id) && (!prog || est.revelados.has(n.id)));
+  const pos = Object.fromEntries(visiveis.map(n => [n.id, n]));
+  const mais = [];                                    // "+N": filhos ainda escondidos de cada nó visível
+  if (prog) for (const n of visiveis) {
+    const f = filhosOcultos(n.id).filter(i => !ocultoNo(i));
+    if (f.length) {
+      const m = { id: "+" + n.id, rotulo: `+ ${f.length} ${f.length > 1 ? "nós" : "nó"}`, x: n.x, y: n.y + 84, forma: "", mais: f, pai: n.id };
+      mais.push(m); pos[m.id] = m;
+    }
+  }
   const vizinhos = new Set(est.sel ? r.arestas.flatMap(a => a.origem === est.sel || a.destino === est.sel ? [a.origem, a.destino] : []) : []);
-  for (const a of r.arestas) {
+  const arestasDesenho = [...r.arestas, ...mais.map(m => ({ origem: m.pai, destino: m.id, tipo: "fluxo", detalhe: "" }))];
+  for (const a of arestasDesenho) {
     const o = pos[a.origem], d = pos[a.destino]; if (!o || !d) continue;
     if (a.tipo === "externo" && !$("#ver-externos").checked) continue;
     const x1 = o.x + W / 2, y1 = o.y + H, x2 = d.x + W / 2, y2 = d.y, volta = y2 <= y1;
@@ -240,17 +286,17 @@ function desenhar() {
     }
   }
   const atual = est.aberto ? modDe(est.aberto) : "", passoId = est.passos[est.passo];
-  for (const n of visiveis) {
+  for (const n of [...visiveis, ...mais]) {
     const ng = document.createElementNS(NS, "g"), desc = n.rotulo === "?";
     const ext = n.id.startsWith("📦 ");
     if (ext && !$("#ver-externos").checked) continue;
     ng.setAttribute("class", ["no", desc && "desconhecido", ext && "externo", est.nivel === "modulos" && n.id === atual && "atual",
-      n.id === est.sel && "sel", n.id === passoId && "passo", est.sel && n.id !== est.sel && !vizinhos.has(n.id) && "apagado"].filter(Boolean).join(" "));
+      n.mais && "mais", est.novos.has(n.id) && "novo", n.id === est.sel && "sel", n.id === passoId && "passo", est.sel && n.id !== est.sel && !vizinhos.has(n.id) && "apagado"].filter(Boolean).join(" "));
     ng.dataset.id = n.id; ng.setAttribute("tabindex", 0);
     ng.innerHTML = `<rect x="${n.x}" y="${n.y}" width="${W}" height="${H}" rx="${n.forma === "decisao" ? 14 : 7}"/><text x="${n.x + 10}" y="${n.y + 22}"></text><title></title>`;
     ng.querySelector("text").textContent = n.rotulo.length > 22 ? n.rotulo.slice(0, 21) + "…" : n.rotulo;
     ng.querySelector("title").textContent = n.rotulo;
-    ng.onclick = ev => { ev.stopPropagation(); selecionar(n.id === est.sel ? null : n.id); };
+    ng.onclick = ev => { ev.stopPropagation(); if (n.mais) return revelar(n.mais); selecionar(n.id === est.sel ? null : n.id); };
     ng.onkeydown = ev => { if (ev.key === "Enter") selecionar(n.id); };
     ng.ondblclick = () => abrirNo(n.id);
     g.appendChild(ng);
@@ -379,4 +425,4 @@ $("#inicio").onclick = () => irPasso(0); $("#fim").onclick = () => irPasso(est.p
 $("#anterior").onclick = () => irPasso(est.passo - 1); $("#proximo").onclick = () => irPasso(est.passo + 1);
 $("#tocar").onclick = tocar; $("#agulha").oninput = e => irPasso(+e.target.value);
 
-aplicarPaineis(); trocarVisao("fluxograma"); carregarProjeto();
+aplicarPaineis(); trocarVisao("fluxograma"); trocarModo(est.modo); carregarProjeto();
