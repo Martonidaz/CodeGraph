@@ -39,6 +39,17 @@ class TestEntreArquivos(unittest.TestCase):
         _, arestas = chamadas_com_projeto(RAIZ, "novo.py", codigo, buf)
         self.assertEqual(arestas, {Aresta(CHAMA, "f", "loja.estoque.nova")})
 
+    def test_import_pontuado_sem_as(self):
+        codigo = "import loja.estoque\n\ndef f():\n    loja.estoque.reservar()\n    loja.estoque.sumiu()\n"
+        _, arestas = chamadas_com_projeto(RAIZ, "novo.py", codigo)
+        self.assertEqual(arestas, {Aresta(CHAMA, "f", "loja.estoque.reservar"),
+                                   Aresta(DINAMICA, "f", DESCONHECIDO, "loja.estoque.sumiu")})
+
+    def test_import_as_de_modulo(self):
+        codigo = "import loja.estoque as e\n\ndef f():\n    e.reservar()\n"
+        _, arestas = chamadas_com_projeto(RAIZ, "novo.py", codigo)
+        self.assertEqual(arestas, {Aresta(CHAMA, "f", "loja.estoque.reservar")})
+
 
 if __name__ == "__main__":
     unittest.main()

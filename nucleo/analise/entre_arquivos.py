@@ -42,6 +42,9 @@ def chamadas_com_projeto(raiz, rel, codigo, buffers=None):
             for a in no.names:
                 if a.asname and a.name in arquivos:
                     projeto[a.asname] = ("mod", a.name, definidos(a.name))
+                elif not a.asname and _resolver(a.name, arquivos):
+                    # import loja.estoque → o nome visível é "loja"; o resto do caminho vem na chamada
+                    projeto[a.name.split(".")[0]] = ("raiz", lambda m: definidos(m) if m in arquivos else None)
         elif isinstance(no, ast.ImportFrom):
             if no.level:                           # relativo: cada ponto extra sobe um pacote
                 base = _pacote(rel)[: len(_pacote(rel)) - (no.level - 1)]

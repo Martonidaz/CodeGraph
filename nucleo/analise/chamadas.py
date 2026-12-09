@@ -102,14 +102,26 @@ class AnalisadorDeChamadas(ast.NodeVisitor):
             self.consumidos.add(id(f.value))
             if classe and f.attr in self.defs.classes.get(classe, ()):
                 self._add(CHAMA, f"{classe}.{f.attr}")         # r.gerar()
-            elif self.projeto.get(base, ("",))[0] == "mod" and not self._sombreado(base):
-                mod, nomes = self.projeto[base][1], self.projeto[base][2]
+            elif self.projeto.get(base, ("",))[0] in ("mod", "raiz") and not self._sombreado(base):
+                tipo_ = self.projeto[base]
+                mod = tipo_[1] if tipo_[0] == "mod" else base
+                nomes = tipo_[2] if tipo_[0] == "mod" else (tipo_[1](base) or set())
                 if f.attr in nomes:
                     self._add(CHAMA, f"{mod}.{f.attr}")        # from loja import estoque; estoque.f()
                 else:                                          # o destino não define: não inventamos
                     self._add(DINAMICA, DESCONHECIDO, ast.unparse(f))
             elif base in self.defs.importados or base in BUILTINS:
                 pass                                           # os.getcwd()
+            else:
+                self._add(DINAMICA, DESCONHECIDO, ast.unparse(f))
+        elif (isinstance(f, ast.Attribute) and self._raiz_de(f.value) in self.projeto
+                and self.projeto[self._raiz_de(f.value)][0] == "raiz"
+                and not self._sombreado(self._raiz_de(f.value))):
+            # import loja.estoque  →  loja.estoque.reservar(): o caminho pontuado É o módulo
+            mod = ast.unparse(f.value)
+            nomes = self.projeto[self._raiz_de(f.value)][1](mod)   # None = não é módulo do projeto
+            if nomes is not None and f.attr in nomes:
+                self._add(CHAMA, f"{mod}.{f.attr}")
             else:
                 self._add(DINAMICA, DESCONHECIDO, ast.unparse(f))
         else:
@@ -120,6 +132,13 @@ class AnalisadorDeChamadas(ast.NodeVisitor):
             self.visit(arg)
         for kw in no.keywords:
             self.visit(kw.value)
+
+    @staticmethod
+    def _raiz_de(no):
+        """'loja' em loja.estoque (cadeia só de nomes); None se houver outra coisa no meio."""
+        while isinstance(no, ast.Attribute):
+            no = no.value
+        return no.id if isinstance(no, ast.Name) else None
 
     def visit_Name(self, no: ast.Name):
         if (isinstance(no.ctx, ast.Load) and id(no) not in self.consumidos
