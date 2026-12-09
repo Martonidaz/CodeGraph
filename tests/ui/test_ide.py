@@ -120,17 +120,12 @@ def test_visoes_planejadas_avisam(pg):
     assert not pg.is_visible("#fisica") and not pg.is_visible("#em-breve")
 
 
-def test_primeira_vez_mostra_intro_e_interface_enxuta(pg):
+def test_primeira_vez_interface_enxuta_sem_telas(pg):
     pg.evaluate("localStorage.clear()"); pg.reload()
-    assert pg.is_visible("#intro") and "mapa" in pg.text_content("#intro-titulo")
-    assert "recolhido" in pg.get_attribute('[data-painel="inspetor"]', "class")
-    pg.check("#intro-nao-mostrar"); pg.click("#intro-comecar")
-    assert not pg.is_visible("#intro")
     pg.wait_for_selector('#grafo .no[data-id="loja.estoque"]')
+    assert "recolhido" in pg.get_attribute('[data-painel="inspetor"]', "class")
     pg.click('#grafo .no[data-id="loja.estoque"]')
     assert "recolhido" not in pg.get_attribute('[data-painel="inspetor"]', "class"), "selecionar abre o inspetor"
-    pg.reload()
-    assert not pg.is_visible("#intro"), "não mostrar de novo"
 
 
 def test_tela_cheia(pg):
