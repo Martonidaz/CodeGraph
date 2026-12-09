@@ -71,7 +71,19 @@ e o `SYS 1` entrega ao "SO".
 
 O nível `modulos` (grafo quociente, antigo passo 4) continua pendente e pode entrar em qualquer ponto.
 
-## 5. O que fica explicitamente fora
+## 5. Próximo passo futuro: ponte real (x86 verdadeiro, parcial)
+
+Um nível `x86` marcado como **"real, mas parcial"**, com duas opções:
+- **Interpretador:** o assembly real do trecho do CPython que trata uma instrução
+  de bytecode (ex.: `BINARY_OP`), desmontado do binário do Python instalado.
+- **Equivalente compilado:** o mesmo algoritmo do subconjunto traduzido para C e
+  compilado com `gcc -S`, mostrando o x86 real gerado por um compilador de verdade.
+
+Por que não "exatamente o que o PC faz": o script é interpretado (não vira x86 próprio),
+executa milhões de instruções, a microarquitetura é proprietária e fora de ordem,
+o SO intercala processos e tensão não é legível por software.
+
+## 6. O que fica explicitamente fora
 
 Pipeline, cache, memória virtual, interrupções reais, ponto flutuante,
 x86/ARM de verdade e física dos transistores (só mostramos o nível lógico da tensão: alto/baixo).
