@@ -94,3 +94,6 @@ kbd{border:1px solid var(--ln);border-radius:4px;padding:0 5px;background:var(--
 .tempo:not(.compacto) #agulha-mini,.tempo:not(.compacto) #contador-mini{display:none}
 .tempo.compacto .tocar{width:30px;height:30px}
 #agulha-mini{flex:1;max-width:520px;accent-color:var(--v)}
+.aviso-real{color:#6ccf7f;border:1px solid #6ccf7f;border-radius:12px;padding:1px 8px;font-size:12px}
+.aviso-real.atencao{color:var(--v);border-color:var(--v)}
+.niveis label.indisponivel{opacity:.5;cursor:not-allowed}

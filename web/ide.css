@@ -143,3 +143,4 @@ body{font-family:"Segoe UI Variable","Segoe UI",Inter,system-ui,-apple-system,sa
 .no.novo rect{animation:brilho 1.2s ease-out}
 @keyframes brilho{from{stroke:#ffd84d;stroke-width:4}}
 @media (prefers-reduced-motion: reduce){.no.novo rect{animation:none}}
+#reexecutar{white-space:nowrap}

@@ -65,9 +65,10 @@ function trocarVisao(id) {
   $$("[data-visao]").forEach(b => b.setAttribute("aria-selected", b.dataset.visao === id));
   const [, rot, fase] = VISOES.find(v => v[0] === id);
   $("#fisica").hidden = id !== "fisica";
-  if (id === "fisica" && !$("#fisica").src) {
-    $("#fisica").src = "index.html?embutido=1";
-  }
+  $("#reexecutar").hidden = id !== "fisica";
+  // a Física tem inspetor e player próprios: some com os do app para não duplicar
+  $("#p-inspetor").hidden = $("#p-timeline").hidden = id !== "fluxograma";
+  if (id === "fisica") executarNaFisica();
   const eb = $("#em-breve"); eb.hidden = !fase;
   if (fase) eb.innerHTML = `<b>${rot}</b><span>Esta visão está planejada para a fase ${fase} do roadmap (docs/ROADMAP.md).</span><span>As maquetes mostram como ela vai ficar.</span>`;
   $("#granularidade").style.visibility = id === "fluxograma" ? "visible" : "hidden";
@@ -75,6 +76,16 @@ function trocarVisao(id) {
 
 // primeira vez: interface enxuta (só hierarquia e viewport); o resto aparece quando a pessoa pedir
 if (!localStorage.getItem("cg.paineis")) est.paineis = { editor: true, inspetor: true, timeline: true };
+
+// ---------- Física: executa o arquivo aberto de verdade e mostra o trace real ----------
+async function executarNaFisica() {
+  if (!est.aberto) return;
+  status("executando " + est.aberto + "…");
+  const r = await api("/api/rastrear", { caminho: est.aberto, texto: est.buffers[est.aberto] });
+  if (!r.id) { status("não foi possível executar: " + r.erro); return; }
+  $("#fisica").src = "index.html?embutido=1&trace=" + r.id;
+  status(`${r.passos} passos gravados${r.cortado ? " (cortado no limite)" : ""}${r.erro ? " · terminou com erro" : ""}`);
+}
 
 // ---------- granularidade: Projeto (módulos) · Arquivo (chamadas) · Função (fluxo) ----------
 function trocarNivel(nivel, funcao = est.funcao) {
@@ -158,6 +169,7 @@ async function abrir(caminho, linha) {
   numerar(); marcarSujo(); desenharArvore();
   if (linha) irParaLinha(linha);
   if (trocou && est.nivel !== "modulos") est.zoom = null;
+  if (trocou && est.visao === "fisica") executarNaFisica();
   analisar();
 }
 function irParaLinha(n) {
@@ -184,6 +196,7 @@ async function salvar() {
   if (r.ok) { est.salvos[c] = est.buffers[c]; marcarSujo(); status("salvo: " + c); } else status("erro ao salvar: " + r.erro);
 }
 $("#salvar").onclick = salvar;
+$("#reexecutar").onclick = executarNaFisica;
 $("#novo").onclick = async () => {
   const nome = prompt("Nome do arquivo (ex.: pacote/novo.py):"); if (!nome) return;
   const c = nome.endsWith(".py") ? nome : nome + ".py";

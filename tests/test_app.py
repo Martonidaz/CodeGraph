@@ -50,6 +50,16 @@ class TestAPI(unittest.TestCase):
         self.assertIn("📦 json", {n["id"] for n in r["nos"]})
         self.assertIn({"origem": "main", "destino": "📦 json", "tipo": "externo", "detalhe": ""}, r["arestas"])
 
+    def test_rastrear_em_processo_separado(self):
+        r = self.p.rastrear("teste.py", "x = [1]\nx.append(2)\nprint(x)\n")
+        self.assertIsNone(r["erro"])
+        t = self.p.traces[r["id"]]
+        self.assertTrue(t["real"]) ; self.assertEqual(t["passos"][-1]["saida"], "[1, 2]")
+
+    def test_rastrear_importa_modulos_do_projeto(self):
+        r = self.p.rastrear("main.py", "from loja import estoque\nprint(estoque.reservar())\n")
+        self.assertEqual(self.p.traces[r["id"]]["passos"][-1]["saida"], "True")
+
     def test_fluxo(self):
         r = self.p.analisar("fluxo", "f.py", "if x:\n    y()\n")
         self.assertTrue(any(a["detalhe"] == "sim" for a in r["arestas"]))

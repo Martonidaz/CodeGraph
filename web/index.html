@@ -24,6 +24,7 @@
     <button role="radio" aria-checked="false" data-modo="progressivo" title="Começa pelo código e revela uma camada por clique">Progressivo</button>
   </div>
   <span class="aviso-exemplo" id="aviso-exemplo" hidden>dados de exemplo</span>
+  <span class="aviso-real" id="aviso-real" hidden></span>
   <div class="espaco"></div>
   <span class="rotulo" id="rotulo-gran">Passo:</span>
   <div class="segmentado" role="radiogroup" aria-labelledby="rotulo-gran" id="granularidade">
@@ -114,7 +115,13 @@
   <input type="range" id="agulha" min="0" value="0" step="1" aria-label="Posição na linha do tempo">
 </footer>
 
-<script src="exemplo_trace.js"></script>
+<script>
+  // ?trace=ID → trace REAL gerado pelo app; sem ele, o exemplo escrito à mão
+  (function () {
+    const id = new URLSearchParams(location.search).get("trace");
+    document.write('<script src="' + (id ? "/api/trace.js?id=" + encodeURIComponent(id) : "exemplo_trace.js") + '"><\/script>');
+  })();
+</script>
 <script src="app.js"></script>
 <script src="fisica_modos.js"></script>
 </body>

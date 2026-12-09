@@ -4,6 +4,11 @@ Cada função recebe/devolve dicionários simples (JSON). O desenho sai pronto (
 assim o navegador só pinta: toda a estrutura continua vindo da análise estática.
 """
 import ast
+import json
+import os
+import subprocess
+import sys
+import uuid
 from pathlib import Path
 
 from nucleo.analise.chamadas import grafo_do_codigo
@@ -20,6 +25,7 @@ class ForaDoProjeto(ValueError):
 class Projeto:
     def __init__(self, raiz):
         self.raiz = Path(raiz).resolve()
+        self.traces = {}
 
     def _caminho(self, rel):
         p = (self.raiz / rel).resolve()
@@ -40,6 +46,28 @@ class Projeto:
         p.parent.mkdir(parents=True, exist_ok=True)
         p.write_text(texto, encoding="utf-8")
         return {"ok": True}
+
+    def rastrear(self, caminho, texto=None, tempo=15):
+        """Executa o arquivo num processo separado e devolve o trace real (ver nucleo/execucao/rastreio.py).
+        O código é do próprio usuário e roda na máquina dele, com tempo e passos limitados."""
+        if texto is None:
+            texto = self.ler(caminho)
+        raiz_repo = Path(__file__).resolve().parents[2]
+        amb = dict(os.environ, PYTHONPATH=str(raiz_repo) + os.pathsep + os.environ.get("PYTHONPATH", ""))
+        try:
+            r = subprocess.run([sys.executable, "-m", "nucleo.execucao.rastreio", str(self.raiz), caminho],
+                               input=texto, capture_output=True, text=True, timeout=tempo, env=amb,
+                               cwd=str(self.raiz), encoding="utf-8")
+        except subprocess.TimeoutExpired:
+            return {"erro": f"o programa passou de {tempo} s e foi interrompido"}
+        if r.returncode != 0 or not r.stdout:
+            return {"erro": (r.stderr or "falha ao rastrear").strip().splitlines()[-1]}
+        trace = json.loads(r.stdout)
+        tid = uuid.uuid4().hex[:12]
+        self.traces[tid] = trace
+        if len(self.traces) > 20:                         # guarda só os últimos
+            self.traces.pop(next(iter(self.traces)))
+        return {"id": tid, "passos": len(trace["passos"]), "erro": trace["erro"], "cortado": trace["cortado"]}
 
     def simbolos(self, buffers=None):
         """Hierarquia: arquivo → classes/funções (com linha), para o painel da esquerda."""

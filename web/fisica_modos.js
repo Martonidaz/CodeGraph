@@ -10,7 +10,23 @@
   const est = window.__codegraph;
   const CAMADAS = [            // [nível, rótulo], na ordem em que se "desce" no computador
     ["codigo", "Código"], ["saida", "Saída (SO)"], ["bytecode", "Bytecode"],
-    ["pilha", "Pilha de avaliação"], ["memoria", "Memória"]];
+    ["pilha", "Pilha de avaliação"], ["memoria", "Memória"]].filter(([n]) => !(window.TRACE.pilha_real === false && n === "pilha"));
+  // trace real: selo com o que foi gravado e camadas que não existem nele
+  const T = window.TRACE;
+  if (T.real) {
+    const selo = $("#aviso-real");
+    selo.hidden = false;
+    selo.textContent = `● trace real · ${T.passos.length} passos` + (T.cortado ? ` · cortado em ${T.max_passos}` : "") + (T.erro ? " · terminou com erro" : "");
+    selo.classList.toggle("atencao", !!(T.cortado || T.erro));
+  }
+  if (T.pilha_real === false) {           // o CPython não expõe a pilha de avaliação ao Python
+    const cx = document.querySelector('#niveis input[data-nivel="pilha"]');
+    cx.checked = false; cx.dispatchEvent(new Event("change", { bubbles: true })); cx.disabled = true;
+    cx.parentElement.classList.add("indisponivel");
+    cx.parentElement.title = "A pilha de avaliação do CPython não é acessível pelo Python; no trace real ela não é mostrada.";
+  }
+  const semPilha = T.pilha_real === false;
+
   const modos = { atual: localStorage.getItem("cg.fisica.modo") || "enxuto", aberta: "codigo", reveladas: [] };
   window.__fisicaModos = modos;
 
@@ -68,7 +84,7 @@
   });
 
   // ----- progressivo -----
-  const ORDEM_PROG = ["bytecode", "pilha", "memoria"];
+  const ORDEM_PROG = ["bytecode", "pilha", "memoria"].filter((n) => !(semPilha && n === "pilha"));
   function atualizarProgressivo() {
     const prox = ORDEM_PROG.find((n) => !modos.reveladas.includes(n));
     $("#prog-mais").disabled = !prox;

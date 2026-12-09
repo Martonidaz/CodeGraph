@@ -114,8 +114,10 @@ def test_visoes_planejadas_avisam(pg):
     pg.click('[data-visao="fisica"]')
     assert pg.is_visible("#fisica")
     quadro = pg.frame_locator("#fisica")
-    quadro.locator("#tempo, #faixas").first.wait_for()
+    quadro.locator("#aviso-real").wait_for()          # trace REAL do main.py aberto
+    assert "trace real" in quadro.locator("#aviso-real").text_content()
     assert not quadro.locator("#aba-fluxograma").is_visible(), "abas não podem aparecer duas vezes"
+    assert quadro.locator("#codigo li").count() == 11
     pg.click('[data-visao="fluxograma"]')
     assert not pg.is_visible("#fisica") and not pg.is_visible("#em-breve")
 

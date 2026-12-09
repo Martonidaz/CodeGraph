@@ -35,6 +35,16 @@ def criar_servidor(raiz, porta=0):
                     return self._json(projeto.listar())
                 if u.path == "/api/arquivo":
                     return self._json({"texto": projeto.ler(q["caminho"])})
+                if u.path == "/api/trace.js":         # carregado como <script> pela visão Física
+                    trace = projeto.traces.get(q.get("id", ""))
+                    if trace is None:
+                        return self._json({"erro": "trace não encontrado"}, 404)
+                    corpo = ("window.TRACE = " + json.dumps(trace, ensure_ascii=False) + ";").encode()
+                    self.send_response(200)
+                    self.send_header("Content-Type", "text/javascript; charset=utf-8")
+                    self.send_header("Content-Length", str(len(corpo)))
+                    self.end_headers()
+                    return self.wfile.write(corpo)
                 rel = "ide.html" if u.path == "/" else u.path.lstrip("/")
                 arq = (WEB / rel).resolve()
                 if WEB not in arq.parents or not arq.is_file():
@@ -57,6 +67,8 @@ def criar_servidor(raiz, porta=0):
             try:
                 if self.path == "/api/analisar":
                     return self._json(projeto.analisar(**dados))
+                if self.path == "/api/rastrear":
+                    return self._json(projeto.rastrear(dados["caminho"], dados.get("texto")))
                 if self.path == "/api/simbolos":
                     return self._json(projeto.simbolos(dados.get("buffers")))
                 if self.path == "/api/salvar":
