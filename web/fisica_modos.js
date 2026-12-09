@@ -132,3 +132,27 @@
 
   aplicar();
 })();
+
+// ----- enxuto: inspetor começa recolhido; player resumido, detalhes sob demanda -----
+(function () {
+  const $ = (s) => document.querySelector(s);
+  const est = window.__codegraph;
+  const pref = JSON.parse(localStorage.getItem("cg.fisica.ui") || '{"inspetor":false,"detalhes":false}');
+  function aplicar() {
+    $("#visao-fisica").classList.toggle("insp-recolhido", !pref.inspetor);
+    $("#dobra-inspetor").setAttribute("aria-expanded", pref.inspetor);
+    $("#tempo").classList.toggle("compacto", !pref.detalhes);
+    $("#detalhes-player").setAttribute("aria-expanded", pref.detalhes);
+    $("#detalhes-player").textContent = pref.detalhes ? "menos ▴" : "detalhes ▾";
+    localStorage.setItem("cg.fisica.ui", JSON.stringify(pref));
+  }
+  $("#dobra-inspetor").addEventListener("click", () => { pref.inspetor = !pref.inspetor; aplicar(); });
+  $("#detalhes-player").addEventListener("click", () => { pref.detalhes = !pref.detalhes; aplicar(); });
+  // agulha resumida espelha a principal
+  const mini = $("#agulha-mini"), cheia = $("#agulha");
+  mini.max = cheia.max;
+  const sinc = () => { mini.value = est.i; $("#contador-mini").textContent = `${est.i + 1}/${+cheia.max + 1}`; };
+  mini.addEventListener("input", () => est.irPara(+mini.value));
+  new MutationObserver(sinc).observe($("#contador"), { childList: true, characterData: true, subtree: true });
+  sinc(); aplicar();
+})();

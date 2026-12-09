@@ -250,6 +250,17 @@ def test_modo_mergulho_desce_na_linha(pg, erros):
     assert erros == [], erros
 
 
+
+def test_enxuto_inspetor_recolhido_e_player_discreto(pg, erros):
+    pg.evaluate("localStorage.removeItem('cg.fisica.ui')"); pg.reload()
+    assert pg.is_hidden("#corpo-inspetor") and pg.is_hidden("#faixas")
+    pg.click("#tocar"); pg.click("#tocar")
+    pg.fill("#agulha-mini", "4")
+    assert passo(pg) == 4
+    pg.click("#detalhes-player"); assert pg.is_visible("#faixas")
+    pg.click("#dobra-inspetor"); assert pg.is_visible("#oque")
+
+
 # ---------- executor simples (sem pytest) ----------
 def main():
     exe = os.environ.get("CODEGRAPH_CHROMIUM")
@@ -263,7 +274,7 @@ def main():
             erros = []
             pg.on("pageerror", lambda e: erros.append(str(e)))
             pg.on("console", lambda m: m.type == "error" and erros.append(m.text))
-            pg.goto(URL); pg.evaluate("localStorage.clear()"); pg.reload()
+            pg.goto(URL); pg.evaluate("localStorage.clear(); localStorage.setItem('cg.fisica.ui', JSON.stringify({inspetor: true, detalhes: true}))"); pg.reload()
             try:
                 fn(pg, erros)
                 print(f"  ok   {nome}")
@@ -273,7 +284,7 @@ def main():
                 pg.screenshot(path=str(CAPTURAS / f"{nome}.png"))
             pg.close()
         pg = nav.new_page(viewport={"width": 1600, "height": 900})
-        pg.goto(URL); pg.fill("#agulha", "9")
+        pg.goto(URL); pg.evaluate("localStorage.setItem('cg.fisica.ui', JSON.stringify({inspetor: true, detalhes: true}))"); pg.reload(); pg.fill("#agulha", "9")
         pg.screenshot(path=str(CAPTURAS / "visao_fisica.png"))
         nav.close()
     print(f"{len(testes) - falhas}/{len(testes)} testes de UI passaram.")

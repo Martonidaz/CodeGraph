@@ -71,8 +71,9 @@
     <div class="terminal mono" id="terminal" data-nivel-bloco="saida" aria-live="polite"><span class="prompt">$ python listas.py</span><div id="saida"></div></div>
   </section>
 
-  <aside class="painel" aria-label="Inspetor">
-    <h2>Inspetor · <span id="contador"></span></h2>
+  <aside class="painel inspetor" aria-label="Inspetor" id="inspetor">
+    <h2><button class="dobra-insp" id="dobra-inspetor" aria-expanded="false" aria-controls="corpo-inspetor">Inspetor</button> · <span id="contador"></span></h2>
+    <div id="corpo-inspetor">
     <div class="cartao oqpc" aria-live="polite">
       <p><b class="c-code">O quê</b> <span id="oque"></span></p>
       <p><b class="c-bc">Por quê</b> <span id="porque"></span></p>
@@ -81,6 +82,7 @@
     <h2>Ponteiros</h2>
     <div class="cartao mono" id="ponteiros"></div>
     <p class="nota">ⓘ Endereços <b>virtuais</b> do processo (no CPython, <span class="mono">id(obj)</span> é o endereço do objeto). O SO os traduz para a RAM física por paginação, e o programa não vê essa tradução.</p>
+    </div>
   </aside>
 </main>
 
@@ -103,8 +105,10 @@
       <button role="radio" aria-checked="true" data-vel="1">1x</button>
       <button role="radio" aria-checked="false" data-vel="4">4x</button>
     </div>
+    <input type="range" id="agulha-mini" min="0" value="0" step="1" aria-label="Posição (resumo)">
+    <span id="contador-mini" class="dica"></span>
     <div class="espaco"></div>
-    <span class="dica">arraste a agulha como num vídeo · <kbd>?</kbd> atalhos</span>
+    <button class="botao" id="detalhes-player" aria-expanded="false" aria-controls="faixas">detalhes ▾</button>
   </div>
   <div class="faixas" id="faixas"></div>
   <input type="range" id="agulha" min="0" value="0" step="1" aria-label="Posição na linha do tempo">

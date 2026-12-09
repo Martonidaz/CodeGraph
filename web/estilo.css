@@ -80,3 +80,17 @@ kbd{border:1px solid var(--ln);border-radius:4px;padding:0 5px;background:var(--
 .camada-nova{animation:brilhoNovo 1.2s ease-out}
 @keyframes brilhoNovo{from{box-shadow:0 0 0 3px var(--v)}}
 @media (prefers-reduced-motion: reduce){.camada-nova{animation:none}}
+
+/* enxuto: inspetor recolhível (começa recolhido) e player discreto */
+.dobra-insp{border:0;background:none;color:inherit;font:inherit;letter-spacing:inherit;text-transform:inherit;padding:0}
+.dobra-insp::before{content:"▾ "}.dobra-insp[aria-expanded=false]::before{content:"▸ "}
+.principal.insp-recolhido{grid-template-columns:minmax(220px,270px) 1fr 34px}
+.insp-recolhido .inspetor{padding:10px 6px;overflow:hidden}
+.insp-recolhido .inspetor h2{writing-mode:vertical-rl;white-space:nowrap}
+.insp-recolhido #corpo-inspetor,.insp-recolhido #contador{display:none}
+.tempo.compacto{padding:6px 16px}
+.tempo.compacto .controles{margin:0}
+.tempo.compacto #faixas,.tempo.compacto #agulha,.tempo.compacto #velocidade,.tempo.compacto .gran-nome{display:none}
+.tempo:not(.compacto) #agulha-mini,.tempo:not(.compacto) #contador-mini{display:none}
+.tempo.compacto .tocar{width:30px;height:30px}
+#agulha-mini{flex:1;max-width:520px;accent-color:var(--v)}
