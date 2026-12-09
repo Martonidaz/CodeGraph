@@ -27,6 +27,11 @@ class TestAPI(unittest.TestCase):
         self.assertIn({"origem": "a", "destino": "b", "tipo": "chama", "detalhe": ""}, r["arestas"])
         self.assertTrue(all("x" in n and "y" in n for n in r["nos"]))
 
+    def test_chamadas_atravessam_arquivos(self):
+        r = self.p.analisar("chamadas", "main.py")
+        self.assertIn({"origem": "rodar", "destino": "loja.servicos.pagamento.cobrar", "tipo": "chama", "detalhe": ""},
+                      r["arestas"])
+
     def test_codigo_incompleto_vira_erro_e_nao_excecao(self):
         r = self.p.analisar("chamadas", "x.py", "def a(:\n")
         self.assertEqual(r["nos"], [])

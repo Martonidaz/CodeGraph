@@ -26,8 +26,10 @@ class Escopo:
 
 
 class AnalisadorDeChamadas(ast.NodeVisitor):
-    def __init__(self, defs: Definicoes):
+    def __init__(self, defs: Definicoes, projeto=None):
         self.defs = defs
+        # projeto: nome local -> ("mod", "loja.x") ou ("def", "loja.x.f"), com o que o destino define
+        self.projeto = projeto or {}
         self.arestas: set[Aresta] = set()
         self.pilha: list[Escopo] = [Escopo(MODULO)]   # pilha de escopos
         self.consumidos: set[int] = set()             # id() dos nomes já usados como chamada
@@ -88,6 +90,8 @@ class AnalisadorDeChamadas(ast.NodeVisitor):
             self.consumidos.add(id(f))
             if self.defs.eh_definido(f.id) and not self._sombreado(f.id):
                 self._add(CHAMA, f.id)                         # ler()
+            elif self.projeto.get(f.id, ("",))[0] == "def" and not self._sombreado(f.id):
+                self._add(CHAMA, self.projeto[f.id][1])        # from loja.x import f; f()
             elif f.id in BUILTINS or f.id in self.defs.importados:
                 pass                                           # print(), externo
             else:
@@ -98,6 +102,12 @@ class AnalisadorDeChamadas(ast.NodeVisitor):
             self.consumidos.add(id(f.value))
             if classe and f.attr in self.defs.classes.get(classe, ()):
                 self._add(CHAMA, f"{classe}.{f.attr}")         # r.gerar()
+            elif self.projeto.get(base, ("",))[0] == "mod" and not self._sombreado(base):
+                mod, nomes = self.projeto[base][1], self.projeto[base][2]
+                if f.attr in nomes:
+                    self._add(CHAMA, f"{mod}.{f.attr}")        # from loja import estoque; estoque.f()
+                else:                                          # o destino não define: não inventamos
+                    self._add(DINAMICA, DESCONHECIDO, ast.unparse(f))
             elif base in self.defs.importados or base in BUILTINS:
                 pass                                           # os.getcwd()
             else:

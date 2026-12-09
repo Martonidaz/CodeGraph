@@ -13,6 +13,7 @@ from pathlib import Path
 
 from nucleo.analise.chamadas import grafo_do_codigo
 from nucleo.analise.fluxo import fluxo_do_codigo
+from nucleo.analise.entre_arquivos import chamadas_com_projeto
 from nucleo.analise.modulos import arquivos_py, modulos_do_projeto
 from nucleo.modelo import DESCONHECIDO, DINAMICA
 from nucleo.saida.layout import posicoes
@@ -111,7 +112,10 @@ class Projeto:
             if texto is None:
                 texto = self.ler(caminho)
             if nivel == "chamadas":
-                nos, ars = grafo_do_codigo(texto)
+                if caminho:                                     # com projeto: liga chamadas a outros arquivos
+                    nos, ars = chamadas_com_projeto(self.raiz, caminho, texto, buffers)
+                else:
+                    nos, ars = grafo_do_codigo(texto)
                 return _desenho(nos, [(a.origem, a.destino, a.tipo, a.detalhe) for a in ars])
             if nivel == "fluxo":
                 g = fluxo_do_codigo(texto, funcao or None)
