@@ -40,6 +40,15 @@ def test_digitar_atualiza_chamadas_sem_salvar(pg):
     pg.wait_for_selector('#arvore li[data-id="main.py::extra"]', state="attached")   # hierarquia também atualiza
 
 
+def test_editor_tem_realce_de_sintaxe(pg):
+    pg.wait_for_selector("#realce .r-kw")
+    kws = pg.eval_on_selector_all("#realce .r-kw", "els => els.map(e => e.textContent)")
+    assert "def" in kws and "import" in kws
+    assert pg.eval_on_selector("#realce", "e => e.textContent") == pg.input_value("#codigo") + "\n", "realce = mesmo texto"
+    pg.click("#codigo"); pg.keyboard.press("Control+End"); pg.keyboard.type("\n# nota <b>")
+    pg.wait_for_function("[...document.querySelectorAll('#realce .r-com')].some(e => e.textContent === '# nota <b>')")
+
+
 def test_erro_de_sintaxe_aparece_sem_travar(pg):
     pg.click("[data-nivel=chamadas]")
     pg.click("#codigo"); pg.keyboard.press("Control+End"); pg.keyboard.type("\ndef quebrado(:\n")

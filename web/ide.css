@@ -144,3 +144,11 @@ body{font-family:"Segoe UI Variable","Segoe UI",Inter,system-ui,-apple-system,sa
 @keyframes brilho{from{stroke:#ffd84d;stroke-width:4}}
 @media (prefers-reduced-motion: reduce){.no.novo rect{animation:none}}
 #reexecutar{white-space:nowrap}
+
+/* realce de sintaxe: um <pre> colorido atrás do textarea transparente (mesma fonte, mesmo padding) */
+.sobrepor{position:relative;flex:1;display:flex;overflow:hidden}
+#realce,.sobrepor #codigo{margin:0;padding:10px;font:14px/1.5 Consolas,monospace;tab-size:4;white-space:pre;border:0}
+#realce{position:absolute;inset:0;overflow:hidden;pointer-events:none;color:var(--tx);background:var(--f)}
+.sobrepor #codigo{position:relative;background:transparent;color:transparent;caret-color:var(--tx)}
+.sobrepor #codigo::selection{background:rgba(120,160,255,.35)}
+.r-kw{color:#c792ea}.r-str{color:#c3e88d}.r-com{color:#7f8c98;font-style:italic}.r-num{color:#f78c6c}.r-def{color:#82aaff}.r-bi{color:#89ddff}

@@ -176,13 +176,33 @@ function irParaLinha(n) {
   const t = $("#codigo"), pos = t.value.split("\n").slice(0, n - 1).join("\n").length + (n > 1 ? 1 : 0);
   t.setSelectionRange(pos, pos); t.scrollTop = (n - 3) * 21;
 }
-function numerar() { $("#numeros").textContent = Array.from({ length: $("#codigo").value.split("\n").length }, (_, i) => i + 1).join("\n"); }
+// realce: tokenizador por expressão regular (só cor; a análise de verdade continua no servidor via ast)
+const KW = new Set("False None True and as assert async await break class continue def del elif else except finally for from global if import in is lambda nonlocal not or pass raise return try while with yield".split(" "));
+const BI = new Set("print len range int str float list dict set tuple open sum min max abs isinstance enumerate zip map filter sorted self".split(" "));
+const TOK = /(#[^\n]*)|("""[\s\S]*?(?:"""|$)|'\'\'[\s\S]*?(?:'\'\'|$)|[rbfuRBFU]{0,2}"(?:\\.|[^"\\\n])*"?|[rbfuRBFU]{0,2}'(?:\\.|[^'\\\n])*'?)|(\b\d[\d_]*(?:\.\d+)?\b)|([A-Za-z_]\w*)/g;
+function escapar(t) { return t.replace(/&/g, "&amp;").replace(/</g, "&lt;"); }
+function realcar() {
+  const txt = $("#codigo").value; let out = "", ult = 0, antes = "", m;
+  TOK.lastIndex = 0;
+  while ((m = TOK.exec(txt))) {
+    out += escapar(txt.slice(ult, m.index)); ult = TOK.lastIndex;
+    const t = escapar(m[0]);
+    const cls = m[1] ? "com" : m[2] ? "str" : m[3] ? "num"
+      : KW.has(m[4]) ? "kw" : (antes === "def" || antes === "class") ? "def" : BI.has(m[4]) ? "bi" : "";
+    out += cls ? `<span class="r-${cls}">${t}</span>` : t;
+    if (m[4]) antes = m[4];
+  }
+  $("#realce").innerHTML = out + escapar(txt.slice(ult)) + "\n";
+  sincronizarRolagem();
+}
+function sincronizarRolagem() { const c = $("#codigo"); $("#realce").scrollTop = c.scrollTop; $("#realce").scrollLeft = c.scrollLeft; }
+function numerar() { realcar(); $("#numeros").textContent = Array.from({ length: $("#codigo").value.split("\n").length }, (_, i) => i + 1).join("\n"); }
 function marcarSujo() { $("#sujo").hidden = est.buffers[est.aberto] === est.salvos[est.aberto]; }
 $("#codigo").addEventListener("input", () => {             // digitou: reanalisa após 300 ms sem teclas (debounce)
   est.buffers[est.aberto] = $("#codigo").value; numerar(); marcarSujo();
   clearTimeout(est.timer); est.timer = setTimeout(() => { analisar(); atualizarSimbolos(); }, 300);
 });
-$("#codigo").addEventListener("scroll", () => { $("#numeros").scrollTop = $("#codigo").scrollTop; });
+$("#codigo").addEventListener("scroll", () => { $("#numeros").scrollTop = $("#codigo").scrollTop; sincronizarRolagem(); });
 $("#codigo").addEventListener("keydown", e => {
   if (e.key === "Tab" && !e.shiftKey && !e.ctrlKey && !est.escapou) {
     e.preventDefault(); e.target.setRangeText("    ", e.target.selectionStart, e.target.selectionEnd, "end");
