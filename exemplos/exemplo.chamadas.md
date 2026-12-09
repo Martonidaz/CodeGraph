@@ -2,7 +2,7 @@
 
 ```mermaid
 flowchart LR
-    n__modulo_["<modulo>"]
+    n__modulo_["#lt;modulo#gt;"]
     n_Relatorio["Relatorio"]
     n_aplicar["aplicar"]
     n_dobrar["dobrar"]

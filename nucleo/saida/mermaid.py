@@ -15,7 +15,8 @@ def _id(nome: str) -> str:
 
 
 def _rotulo(texto: str) -> str:
-    return texto.replace('"', "#quot;")
+    # Aspas e < > quebrariam o rótulo (Mermaid trata < > como HTML).
+    return texto.replace('"', "#quot;").replace("<", "#lt;").replace(">", "#gt;")
 
 
 def chamadas_para_mermaid(arestas: set[Aresta]) -> str:
