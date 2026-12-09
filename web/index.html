@@ -16,6 +16,13 @@
     <button role="tab" id="aba-fisica" aria-selected="true" data-visao="fisica">⚙ Física</button>
   </div>
   <span class="arquivo" id="arquivo"></span>
+  <span class="rotulo">Exibição:</span>
+  <div class="segmentado" role="radiogroup" aria-label="Modo de exibição" id="modos">
+    <button role="radio" aria-checked="true" data-modo="enxuto" title="Código, memória e saída; o resto você liga quando quiser">Enxuto</button>
+    <button role="radio" aria-checked="false" data-modo="elevador" title="Uma camada aberta por vez">Elevador</button>
+    <button role="radio" aria-checked="false" data-modo="mergulho" title="Clique num trecho do código e desça só nele">Mergulho</button>
+    <button role="radio" aria-checked="false" data-modo="progressivo" title="Começa pelo código e revela uma camada por clique">Progressivo</button>
+  </div>
   <span class="aviso-exemplo" id="aviso-exemplo" hidden>dados de exemplo</span>
   <div class="espaco"></div>
   <span class="rotulo" id="rotulo-gran">Passo:</span>
@@ -37,7 +44,12 @@
 
 <main id="visao-fisica" class="principal">
   <aside class="painel" aria-label="Hierarquia da cena">
-    <h2>Níveis visíveis</h2>
+    <div id="elevador" class="elevador" hidden></div>
+    <div id="progressivo" class="progressivo" hidden>
+      <button class="botao" id="prog-mais">+ próxima camada</button>
+      <button class="botao" id="prog-menos">↶ recolher</button>
+    </div>
+    <h2 id="titulo-niveis">Níveis visíveis</h2>
     <ul class="niveis" id="niveis">
       <li><label><input type="checkbox" data-nivel="codigo" checked> <i style="background:var(--code)"></i> código</label></li>
       <li><label><input type="checkbox" data-nivel="bytecode" checked> <i style="background:var(--bc)"></i> bytecode</label></li>
@@ -45,15 +57,16 @@
       <li><label><input type="checkbox" data-nivel="memoria" checked> <i style="background:var(--mem)"></i> memória (frames e heap)</label></li>
       <li><label><input type="checkbox" data-nivel="saida" checked> <i style="background:var(--gate)"></i> SO / saída</label></li>
     </ul>
-    <h2>Código</h2>
-    <ol class="codigo mono" id="codigo" aria-label="Código-fonte"></ol>
-    <h2>Bytecode da linha</h2>
+    <h2 data-nivel-bloco="codigo">Código</h2>
+    <ol class="codigo mono" id="codigo" aria-label="Código-fonte" data-nivel-bloco="codigo"></ol>
+    <h2 data-nivel-bloco="bytecode">Bytecode da linha</h2>
     <ol class="bytecode mono" id="bytecode" data-nivel-bloco="bytecode"></ol>
   </aside>
 
   <section class="palco" aria-label="Memória do processo">
     <div class="grade"></div>
-    <div class="selo">● memória do processo · endereços virtuais</div>
+    <div class="selo" data-nivel-bloco="memoria">● memória do processo · endereços virtuais</div>
+    <div id="mergulho" class="mergulho" hidden aria-live="polite"></div>
     <svg id="palco" role="img" aria-label="Diagrama de memória"></svg>
     <div class="terminal mono" id="terminal" data-nivel-bloco="saida" aria-live="polite"><span class="prompt">$ python listas.py</span><div id="saida"></div></div>
   </section>
@@ -99,5 +112,6 @@
 
 <script src="exemplo_trace.js"></script>
 <script src="app.js"></script>
+<script src="fisica_modos.js"></script>
 </body>
 </html>

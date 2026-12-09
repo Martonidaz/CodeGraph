@@ -208,6 +208,48 @@ def test_paineis_visiveis_em_varias_telas(pg, erros):
             assert caixa and caixa["x"] >= 0 and caixa["x"] + caixa["width"] <= w, f"{sel} fora em {w}"
 
 
+def visivel(pg, nivel):
+    return pg.evaluate(f"!window.__codegraph.ocultos.has('{nivel}')")
+
+
+def test_modo_enxuto_padrao(pg, erros):
+    assert pg.get_attribute('#modos [data-modo="enxuto"]', "aria-checked") == "true"
+    assert visivel(pg, "memoria") and visivel(pg, "saida") and not visivel(pg, "bytecode")
+    assert pg.is_visible("#niveis"), "no enxuto a pessoa ainda liga o que quiser"
+
+
+def test_modo_elevador_uma_camada_por_vez(pg, erros):
+    pg.click('#modos [data-modo="elevador"]')
+    assert [visivel(pg, n) for n in ("codigo", "bytecode", "memoria")] == [True, False, False]
+    pg.click('#elevador [data-camada="bytecode"]')
+    assert [visivel(pg, n) for n in ("codigo", "bytecode", "memoria")] == [False, True, False]
+    pg.keyboard.press("ArrowDown")
+    assert visivel(pg, "pilha") and not visivel(pg, "bytecode")
+    assert pg.is_hidden("#codigo")
+
+
+def test_modo_progressivo_revela_uma_por_vez(pg, erros):
+    pg.click('#modos [data-modo="progressivo"]')
+    assert visivel(pg, "codigo") and not visivel(pg, "bytecode") and not visivel(pg, "memoria")
+    pg.click("#prog-mais")
+    assert visivel(pg, "bytecode") and not visivel(pg, "memoria")
+    pg.click("#prog-mais"); pg.click("#prog-mais")
+    assert visivel(pg, "memoria") and pg.is_disabled("#prog-mais")
+    pg.click("#prog-menos")
+    assert not visivel(pg, "memoria")
+
+
+def test_modo_mergulho_desce_na_linha(pg, erros):
+    pg.click('#modos [data-modo="mergulho"]')
+    pg.click("#codigo li:nth-child(3)")                 # b.append(3)
+    assert pg.is_visible("#mergulho") and "b.append(3)" in pg.text_content("#mergulho .trilha")
+    pg.click("#mergulho li:first-child")
+    assert "Como" in pg.text_content("#mergulho")
+    pg.click("#mergulho .botao")                        # ver na memória
+    assert pg.is_hidden("#mergulho") and visivel(pg, "memoria")
+    assert erros == [], erros
+
+
 # ---------- executor simples (sem pytest) ----------
 def main():
     exe = os.environ.get("CODEGRAPH_CHROMIUM")
@@ -221,7 +263,7 @@ def main():
             erros = []
             pg.on("pageerror", lambda e: erros.append(str(e)))
             pg.on("console", lambda m: m.type == "error" and erros.append(m.text))
-            pg.goto(URL)
+            pg.goto(URL); pg.evaluate("localStorage.clear()"); pg.reload()
             try:
                 fn(pg, erros)
                 print(f"  ok   {nome}")

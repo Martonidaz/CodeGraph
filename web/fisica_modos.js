@@ -1,0 +1,134 @@
+// Modos de exibição da visão Física: a pessoa escolhe quanto ver de cada vez.
+//   enxuto      : código, memória e saída (o resto se liga quando quiser)
+//   elevador    : uma camada aberta por vez; as outras viram trilhos
+//   mergulho    : clica num trecho do código e desce só nele
+//   progressivo : começa pelo código e revela uma camada por clique
+// Tudo reaproveita os níveis do app.js (marcando/desmarcando as caixas de #niveis).
+(function () {
+  "use strict";
+  const $ = (s) => document.querySelector(s);
+  const est = window.__codegraph;
+  const CAMADAS = [            // [nível, rótulo], na ordem em que se "desce" no computador
+    ["codigo", "Código"], ["saida", "Saída (SO)"], ["bytecode", "Bytecode"],
+    ["pilha", "Pilha de avaliação"], ["memoria", "Memória"]];
+  const modos = { atual: localStorage.getItem("cg.fisica.modo") || "enxuto", aberta: "codigo", reveladas: [] };
+  window.__fisicaModos = modos;
+
+  // liga só os níveis pedidos, usando as caixas existentes (o app.js redesenha no "change")
+  function mostrar(niveis) {
+    document.querySelectorAll("#niveis input").forEach((cx) => {
+      const quer = niveis.includes(cx.dataset.nivel);
+      if (cx.checked !== quer) { cx.checked = quer; cx.dispatchEvent(new Event("change", { bubbles: true })); }
+    });
+    // "codigo" não tem caixa no app.js: tratamos aqui
+    est.ocultos[niveis.includes("codigo") ? "delete" : "add"]("codigo");
+    document.querySelectorAll('[data-nivel-bloco="codigo"]').forEach((b) => (b.hidden = !niveis.includes("codigo")));
+  }
+
+  function destacar(nivel) {
+    document.querySelectorAll(`[data-nivel-bloco="${nivel}"]`).forEach((b) => {
+      b.classList.remove("camada-nova"); void b.offsetWidth; b.classList.add("camada-nova");
+    });
+  }
+
+  function aplicar() {
+    const m = modos.atual;
+    document.documentElement.classList.remove("modo-enxuto", "modo-elevador", "modo-mergulho", "modo-progressivo");
+    document.documentElement.classList.add("modo-" + m);
+    document.querySelectorAll("#modos [data-modo]").forEach((b) => b.setAttribute("aria-checked", b.dataset.modo === m));
+    $("#elevador").hidden = m !== "elevador";
+    $("#progressivo").hidden = m !== "progressivo";
+    $("#mergulho").hidden = true;
+    if (m === "enxuto") mostrar(["codigo", "memoria", "saida"]);
+    if (m === "elevador") { desenharElevador(); mostrar([modos.aberta]); }
+    if (m === "mergulho") mostrar(["codigo", "saida"]);
+    if (m === "progressivo") mostrar(["codigo", "saida", ...modos.reveladas]);
+    atualizarProgressivo();
+  }
+
+  function trocar(m) { modos.atual = m; localStorage.setItem("cg.fisica.modo", m); aplicar(); }
+  document.querySelectorAll("#modos [data-modo]").forEach((b) => b.addEventListener("click", () => trocar(b.dataset.modo)));
+
+  // ----- elevador -----
+  function desenharElevador() {
+    const box = $("#elevador"); box.innerHTML = "";
+    for (const [n, rot] of CAMADAS) {
+      const b = document.createElement("button");
+      b.textContent = rot; b.dataset.camada = n; b.setAttribute("aria-current", n === modos.aberta);
+      b.addEventListener("click", () => { modos.aberta = n; desenharElevador(); mostrar([n]); destacar(n); });
+      box.appendChild(b);
+    }
+  }
+  document.addEventListener("keydown", (e) => {        // ↑ ↓ trocam de andar no elevador
+    if (modos.atual !== "elevador" || !["ArrowUp", "ArrowDown"].includes(e.key)) return;
+    e.preventDefault();
+    const i = CAMADAS.findIndex((c) => c[0] === modos.aberta);
+    const j = Math.max(0, Math.min(CAMADAS.length - 1, i + (e.key === "ArrowDown" ? 1 : -1)));
+    modos.aberta = CAMADAS[j][0]; desenharElevador(); mostrar([modos.aberta]); destacar(modos.aberta);
+  });
+
+  // ----- progressivo -----
+  const ORDEM_PROG = ["bytecode", "pilha", "memoria"];
+  function atualizarProgressivo() {
+    const prox = ORDEM_PROG.find((n) => !modos.reveladas.includes(n));
+    $("#prog-mais").disabled = !prox;
+    $("#prog-mais").textContent = prox ? "+ " + CAMADAS.find((c) => c[0] === prox)[1].toLowerCase() : "tudo visível";
+    $("#prog-menos").disabled = !modos.reveladas.length;
+  }
+  $("#prog-mais").addEventListener("click", () => {
+    const prox = ORDEM_PROG.find((n) => !modos.reveladas.includes(n)); if (!prox) return;
+    modos.reveladas.push(prox); mostrar(["codigo", "saida", ...modos.reveladas]); destacar(prox); atualizarProgressivo();
+  });
+  $("#prog-menos").addEventListener("click", () => {
+    modos.reveladas.pop(); mostrar(["codigo", "saida", ...modos.reveladas]); atualizarProgressivo();
+  });
+
+  // ----- mergulho -----
+  function mergulhar(linha, instr) {
+    const T = window.TRACE, P = est.passos, box = $("#mergulho");
+    const passos = P.map((p, i) => [p, i]).filter(([p]) => p.linha === linha);
+    box.hidden = false; box.innerHTML = "";
+    const trilha = document.createElement("div"); trilha.className = "trilha";
+    const voltar = document.createElement("button"); voltar.textContent = "Código";
+    voltar.addEventListener("click", () => { box.hidden = true; mostrar(["codigo", "saida"]); });
+    trilha.append(voltar, ` › linha ${linha}: ${T.codigo[linha - 1]}`);
+    if (instr != null) {
+      const v2 = document.createElement("button"); v2.textContent = `linha ${linha}`;
+      v2.addEventListener("click", () => mergulhar(linha));
+      trilha.innerHTML = ""; trilha.append(voltar, " › ", v2, ` › ${P[instr].instr}`);
+    }
+    box.appendChild(trilha);
+    const h = document.createElement("h3");
+    if (instr == null) {
+      h.textContent = `O que "${T.codigo[linha - 1]}" vira por dentro: ${passos.length} instruções`;
+      box.appendChild(h);
+      const ol = document.createElement("ol");
+      for (const [p, i] of passos) {
+        const li = document.createElement("li");
+        li.innerHTML = `<span class="instr mono"></span> · <span></span>`;
+        li.children[0].textContent = p.instr; li.children[1].textContent = p.oque;
+        li.addEventListener("click", () => mergulhar(linha, i));
+        ol.appendChild(li);
+      }
+      box.appendChild(ol);
+      est.irPara(passos[0][1]);
+    } else {
+      const p = P[instr];
+      h.textContent = p.instr; box.appendChild(h);
+      for (const [k, txt] of [["Por quê", p.porque], ["Como", p.como]]) {
+        const d = document.createElement("p"); d.innerHTML = "<b></b> "; d.firstChild.textContent = k; d.append(txt); box.appendChild(d);
+      }
+      const ver = document.createElement("button"); ver.className = "botao"; ver.textContent = "ver na memória ▾";
+      ver.addEventListener("click", () => { box.hidden = true; mostrar(["codigo", "saida", "pilha", "memoria"]); destacar("memoria"); });
+      box.appendChild(ver);
+      est.irPara(instr);
+    }
+  }
+  $("#codigo").addEventListener("click", (e) => {
+    if (modos.atual !== "mergulho") return;
+    const li = e.target.closest("li"); if (!li) return;
+    mergulhar([...li.parentElement.children].indexOf(li) + 1);
+  }, true);
+
+  aplicar();
+})();

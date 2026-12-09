@@ -288,4 +288,5 @@
   window.addEventListener("resize", render);
   render();
   window.__codegraph = estado; // para os testes automatizados
+  estado.irPara = irPara; estado.passos = P; // usado pelos modos de exibição (fisica_modos.js)
 })();
