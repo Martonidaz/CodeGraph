@@ -22,8 +22,9 @@ def main(argv=None) -> int:
         a.add_argument("pasta", nargs="?", default=".")
         a.add_argument("--porta", type=int, default=8765)
         a.add_argument("--sem-navegador", action="store_true")
+        a.add_argument("--navegador", action="store_true", help="usar o navegador mesmo com pywebview instalado")
         x = a.parse_args(argv[1:])
-        abrir(x.pasta, x.porta, not x.sem_navegador)
+        abrir(x.pasta, x.porta, not x.sem_navegador, janela=not (x.navegador or x.sem_navegador))
         return 0
     p = argparse.ArgumentParser(prog="codegraph",
                                 description="Gera diagramas a partir de código Python.")

@@ -23,7 +23,7 @@
 
 <div id="painel-ajuda" class="ajuda" hidden>
   <b>Atalhos</b> · <kbd>Alt</kbd>+<kbd>1</kbd> hierarquia · <kbd>Alt</kbd>+<kbd>2</kbd> editor · <kbd>Alt</kbd>+<kbd>3</kbd> inspetor ·
-  <kbd>Alt</kbd>+<kbd>4</kbd> timeline · <kbd>Ctrl</kbd>+<kbd>S</kbd> salvar · <kbd>Esc</kbd> e <kbd>Tab</kbd> saem do editor ·
+  <kbd>Alt</kbd>+<kbd>4</kbd> timeline · <kbd>F</kbd> tela cheia · <kbd>Ctrl</kbd>+<kbd>S</kbd> salvar · <kbd>Esc</kbd> e <kbd>Tab</kbd> saem do editor ·
   roda do mouse = zoom · arrastar = mover · duplo clique num módulo = abrir
 </div>
 
@@ -52,9 +52,10 @@
       <div class="vbarra">
         <span class="chip c-chama">— chama</span><span class="chip c-ref">┄ referencia</span>
         <span class="chip c-din">⚠ dinâmica → ?</span><span class="chip c-imp">— importa</span>
+        <label class="chip c-ext"><input type="checkbox" id="ver-externos" checked> 📦 bibliotecas de fora</label>
         <span id="crumb" class="chip"></span>
       </div>
-      <div class="vzoom"><button id="zoom-mais" class="mini" aria-label="Aproximar">+</button><button id="zoom-menos" class="mini" aria-label="Afastar">−</button><button id="zoom-ajustar" class="mini" aria-label="Ajustar à tela">⤢</button></div>
+      <div class="vzoom"><button id="zoom-mais" class="mini" aria-label="Aproximar">+</button><button id="zoom-menos" class="mini" aria-label="Afastar">−</button><button id="zoom-ajustar" class="mini" aria-label="Ajustar à tela">⤢</button><button id="tela-cheia" class="mini" aria-label="Tela cheia (F)" title="Tela cheia (F)">⛶</button></div>
       <div id="erros" class="erros" role="alert"></div>
       <svg id="grafo" role="img" aria-label="Grafo da visão atual"><g id="camada"></g></svg>
       <div id="externos" class="externos"></div>

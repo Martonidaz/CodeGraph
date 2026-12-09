@@ -73,7 +73,12 @@ class Projeto:
             if nivel == "modulos":
                 g = modulos_do_projeto(self.raiz, buffers)
                 arestas = [(a.origem, a.destino, a.tipo, a.detalhe) for a in g.arestas]
-                return _desenho(g.nos, arestas, erros=g.erros,
+                nos = set(g.nos)
+                for mod, libs in g.externos.items():           # biblioteca de fora: nó "📦 nome", aresta externa
+                    for lib in libs:
+                        nos.add(f"📦 {lib}")
+                        arestas.append((mod, f"📦 {lib}", "externo", ""))
+                return _desenho(nos, arestas, erros=g.erros,
                                 extra={"externos": {k: sorted(v) for k, v in g.externos.items()}})
             if texto is None:
                 texto = self.ler(caminho)

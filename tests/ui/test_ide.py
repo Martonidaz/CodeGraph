@@ -25,7 +25,9 @@ def test_modulos_do_projeto(pg):
     titulos = ids_das_arestas(pg)
     assert any("importa: loja.pedidos → loja.estoque" in t for t in titulos), titulos
     assert pg.locator("#grafo .no.desconhecido").count() == 1      # importlib.import_module(nome_plugin)
-    assert "json" in pg.text_content("#externos")
+    assert pg.locator('#grafo .no.externo[data-id="📦 json"]').count() == 1
+    pg.uncheck("#ver-externos")
+    assert pg.locator("#grafo .no.externo").count() == 0
 
 
 def test_digitar_atualiza_chamadas_sem_salvar(pg):
@@ -111,8 +113,19 @@ def test_visoes_planejadas_avisam(pg):
     assert pg.is_visible("#em-breve") and "fase 5" in pg.text_content("#em-breve")
     pg.click('[data-visao="fisica"]')
     assert pg.is_visible("#fisica")
+    quadro = pg.frame_locator("#fisica")
+    quadro.locator("#tempo, #faixas").first.wait_for()
+    assert not quadro.locator("#aba-fluxograma").is_visible(), "abas não podem aparecer duas vezes"
     pg.click('[data-visao="fluxograma"]')
     assert not pg.is_visible("#fisica") and not pg.is_visible("#em-breve")
+
+
+def test_tela_cheia(pg):
+    pg.wait_for_selector("#grafo .no")
+    pg.click("#tela-cheia")
+    pg.wait_for_function("document.fullscreenElement && document.fullscreenElement.id === 'viewport'")
+    pg.keyboard.press("f")
+    pg.wait_for_function("!document.fullscreenElement")
 
 
 def test_sem_rolagem_e_contraste_em_1280(pg):

@@ -64,7 +64,9 @@ function trocarVisao(id) {
   $$("[data-visao]").forEach(b => b.setAttribute("aria-selected", b.dataset.visao === id));
   const [, rot, fase] = VISOES.find(v => v[0] === id);
   $("#fisica").hidden = id !== "fisica";
-  if (id === "fisica" && !$("#fisica").src) $("#fisica").src = "index.html";
+  if (id === "fisica" && !$("#fisica").src) {
+    $("#fisica").src = "index.html?embutido=1";
+  }
   const eb = $("#em-breve"); eb.hidden = !fase;
   if (fase) eb.innerHTML = `<b>${rot}</b><span>Esta visão está planejada para a fase ${fase} do roadmap (docs/ROADMAP.md).</span><span>As maquetes mostram como ela vai ficar.</span>`;
   $("#granularidade").style.visibility = id === "fluxograma" ? "visible" : "hidden";
@@ -210,7 +212,7 @@ function ocultoNo(id) {
 }
 function desenhar() {
   const r = est.grafo, g = $("#camada"), svg = $("#grafo");
-  const cores = { chama: "#6ccf7f", referencia: "#5aa9ff", dinamica: "#f2b24c", importa: "#a98bff", fluxo: "#9aa6ba" };
+  const cores = { chama: "#6ccf7f", referencia: "#5aa9ff", dinamica: "#f2b24c", importa: "#a98bff", fluxo: "#9aa6ba", externo: "#8592a8" };
   svg.querySelector("defs")?.remove();
   svg.insertAdjacentHTML("afterbegin", `<defs>${Object.entries(cores).map(([t, c]) =>
     `<marker id="s-${t}" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="${c}"/></marker>`).join("")}</defs>`);
@@ -220,6 +222,7 @@ function desenhar() {
   const vizinhos = new Set(est.sel ? r.arestas.flatMap(a => a.origem === est.sel || a.destino === est.sel ? [a.origem, a.destino] : []) : []);
   for (const a of r.arestas) {
     const o = pos[a.origem], d = pos[a.destino]; if (!o || !d) continue;
+    if (a.tipo === "externo" && !$("#ver-externos").checked) continue;
     const x1 = o.x + W / 2, y1 = o.y + H, x2 = d.x + W / 2, y2 = d.y, volta = y2 <= y1;
     const p = document.createElementNS(NS, "path");
     p.setAttribute("d", volta ? `M${o.x + W} ${o.y + H / 2} C ${o.x + W + 70} ${o.y + H / 2}, ${d.x + W + 70} ${d.y + H / 2}, ${d.x + W} ${d.y + H / 2}`
@@ -236,7 +239,9 @@ function desenhar() {
   const atual = est.aberto ? modDe(est.aberto) : "", passoId = est.passos[est.passo];
   for (const n of visiveis) {
     const ng = document.createElementNS(NS, "g"), desc = n.rotulo === "?";
-    ng.setAttribute("class", ["no", desc && "desconhecido", est.nivel === "modulos" && n.id === atual && "atual",
+    const ext = n.id.startsWith("📦 ");
+    if (ext && !$("#ver-externos").checked) continue;
+    ng.setAttribute("class", ["no", desc && "desconhecido", ext && "externo", est.nivel === "modulos" && n.id === atual && "atual",
       n.id === est.sel && "sel", n.id === passoId && "passo", est.sel && n.id !== est.sel && !vizinhos.has(n.id) && "apagado"].filter(Boolean).join(" "));
     ng.dataset.id = n.id; ng.setAttribute("tabindex", 0);
     ng.innerHTML = `<rect x="${n.x}" y="${n.y}" width="${W}" height="${H}" rx="${n.forma === "decisao" ? 14 : 7}"/><text x="${n.x + 10}" y="${n.y + 22}"></text><title></title>`;
@@ -247,8 +252,6 @@ function desenhar() {
     ng.ondblclick = () => abrirNo(n.id);
     g.appendChild(ng);
   }
-  $("#externos").textContent = r.externos && Object.keys(r.externos).length
-    ? "bibliotecas de fora (não viram nós): " + [...new Set(Object.values(r.externos).flat())].sort().join(", ") : "";
   if (!est.zoom) ajustar(); else aplicarZoom();
 }
 function abrirNo(id) {
@@ -263,8 +266,8 @@ function ajustar() {
   const nos = est.grafo.nos, vp = $("#viewport").getBoundingClientRect();
   if (!nos.length || !vp.width) { est.zoom = { k: 1, x: 0, y: 0 }; return aplicarZoom(); }
   const mx = Math.max(...nos.map(n => n.x + W)) + 100, my = Math.max(...nos.map(n => n.y + H)) + 40;
-  const k = Math.min(1.4, (vp.width - 20) / mx, (vp.height - 110) / my);
-  est.zoom = { k, x: (vp.width - mx * k) / 2, y: 80 }; aplicarZoom();
+  const k = Math.max(0.8, Math.min(1.3, (vp.width - 20) / mx, (vp.height - 110) / my));
+  est.zoom = { k, x: Math.max(10, (vp.width - mx * k) / 2), y: 80 }; aplicarZoom();
 }
 function aplicarZoom() { const z = est.zoom; $("#camada").setAttribute("transform", `translate(${z.x} ${z.y}) scale(${z.k})`); }
 function zoomEm(f, cx, cy) {
@@ -285,6 +288,16 @@ $("#viewport").addEventListener("pointerdown", e => {
 });
 new ResizeObserver(() => est.zoom && est.grafo.nos.length && ajustar()).observe($("#viewport"));
 
+// ---------- tela cheia do viewport ----------
+function telaCheia() {
+  if (document.fullscreenElement) document.exitFullscreen();
+  else $("#viewport").requestFullscreen?.();
+}
+$("#tela-cheia").onclick = telaCheia;
+document.addEventListener("keydown", e => { if (e.key.toLowerCase() === "f" && !e.ctrlKey && !e.altKey && !["TEXTAREA", "INPUT"].includes(document.activeElement.tagName)) telaCheia(); });
+document.addEventListener("fullscreenchange", () => { $("#tela-cheia").textContent = document.fullscreenElement ? "🗗" : "⛶"; setTimeout(ajustar, 50); });
+$("#ver-externos").onchange = desenhar;
+
 // ---------- inspetor: O quê / Por quê / Como (gerado a partir das arestas, sem IA) ----------
 function selecionar(id) { est.sel = id; desenhar(); inspecionar(); }
 function inspecionar() {
@@ -297,7 +310,11 @@ function inspecionar() {
   const rot = x => (r.nos.find(n => n.id === x) || { rotulo: x }).rotulo;
   $("#sel-titulo").textContent = n.rotulo;
   let oque, porque, como;
-  if (n.rotulo === "?") {
+  if (id.startsWith("📦 ")) {
+    oque = `biblioteca de fora do projeto: ${id.slice(2)}`;
+    porque = `importada por ${nomes(entra.map(a => a.origem))}.`;
+    como = "o Python procura o pacote em sys.path (biblioteca padrão ou site-packages do ambiente virtual). O código dela não é analisado aqui; a visão Dependências mostrará de onde ela vem.";
+  } else if (n.rotulo === "?") {
     const a = entra[0];
     oque = `destino desconhecido de ${a?.origem}`;
     porque = `a expressão "${a?.detalhe}" só tem valor quando o programa roda.`;

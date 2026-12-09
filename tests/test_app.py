@@ -45,6 +45,11 @@ class TestAPI(unittest.TestCase):
         self.assertEqual(r["x.py"][0]["filhos"][0], {"nome": "A.m", "tipo": "metodo", "linha": 2, "filhos": []})
         self.assertIsNone(r["y.py"])
 
+    def test_bibliotecas_de_fora_viram_nos(self):
+        r = self.p.analisar("modulos")
+        self.assertIn("📦 json", {n["id"] for n in r["nos"]})
+        self.assertIn({"origem": "main", "destino": "📦 json", "tipo": "externo", "detalhe": ""}, r["arestas"])
+
     def test_fluxo(self):
         r = self.p.analisar("fluxo", "f.py", "if x:\n    y()\n")
         self.assertTrue(any(a["detalhe"] == "sim" for a in r["arestas"]))

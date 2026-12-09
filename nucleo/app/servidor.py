@@ -68,10 +68,24 @@ def criar_servidor(raiz, porta=0):
     return ThreadingHTTPServer(("127.0.0.1", porta), Tratador)
 
 
-def abrir(raiz, porta=8765, navegador=True):
+def abrir(raiz, porta=8765, navegador=True, janela=True):
+    """Abre o app. Com `janela`, usa uma janela nativa do sistema (pywebview, opcional:
+    `pip install pywebview`); sem ela instalada, cai para o navegador."""
     srv = criar_servidor(raiz, porta)
     url = f"http://127.0.0.1:{srv.server_address[1]}/"
     print(f"code_graph aberto em {url}  (pasta: {Path(raiz).resolve()})  · Ctrl+C para sair")
+    if janela:
+        try:
+            import webview                      # janela nativa: WebView2 no Windows, WebKit no macOS
+        except ImportError:
+            print("(janela nativa indisponível: pip install pywebview · abrindo no navegador)")
+        else:
+            threading.Thread(target=srv.serve_forever, daemon=True).start()
+            webview.create_window(f"code_graph · {Path(raiz).resolve().name}", url,
+                                  width=1600, height=950, min_size=(1100, 700), background_color="#0d1016")
+            webview.start()
+            srv.shutdown(); srv.server_close()
+            return
     if navegador:
         threading.Timer(0.5, webbrowser.open, [url]).start()
     try:

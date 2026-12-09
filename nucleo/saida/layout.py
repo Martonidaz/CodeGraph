@@ -49,7 +49,7 @@ def camadas(nos, arestas):
     return nivel, dag
 
 
-def posicoes(nos, arestas, dx=200, dy=90):
+def posicoes(nos, arestas, dx=190, dy=84):
     nivel, dag = camadas(set(nos), arestas)
     por_camada = defaultdict(list)
     for n in sorted(nos):
