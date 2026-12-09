@@ -184,6 +184,30 @@ def test_ajuda_de_atalhos(pg, erros):
     assert pg.get_attribute("#ajuda", "aria-expanded") == "true"
 
 
+def test_foco_visivel_com_tab(pg, erros):
+    """Navegando só com Tab, todo controle focado precisa mostrar um contorno."""
+    sem_contorno = []
+    for _ in range(25):
+        pg.keyboard.press("Tab")
+        info = pg.evaluate("""() => { const e = document.activeElement;
+            if (!e || e === document.body) return null;
+            const s = getComputedStyle(e);
+            return [e.id || e.tagName, s.outlineStyle, parseFloat(s.outlineWidth)]; }""")
+        if info and (info[1] == "none" or info[2] < 1):
+            sem_contorno.append(info[0])
+    assert sem_contorno == [], sem_contorno
+
+
+def test_paineis_visiveis_em_varias_telas(pg, erros):
+    """Hierarquia, viewport, inspetor e timeline cabem sem rolagem de 1280 a 1920 px."""
+    for w, h in ((1280, 720), (1440, 900), (1920, 1080)):
+        pg.set_viewport_size({"width": w, "height": h})
+        assert pg.evaluate("document.documentElement.scrollWidth") <= w, w
+        for sel in ("#tocar", "#proximo", "#agulha", "#oque"):
+            caixa = pg.locator(sel).bounding_box()
+            assert caixa and caixa["x"] >= 0 and caixa["x"] + caixa["width"] <= w, f"{sel} fora em {w}"
+
+
 # ---------- executor simples (sem pytest) ----------
 def main():
     exe = os.environ.get("CODEGRAPH_CHROMIUM")
