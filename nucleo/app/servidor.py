@@ -57,6 +57,8 @@ def criar_servidor(raiz, porta=0):
             try:
                 if self.path == "/api/analisar":
                     return self._json(projeto.analisar(**dados))
+                if self.path == "/api/simbolos":
+                    return self._json(projeto.simbolos(dados.get("buffers")))
                 if self.path == "/api/salvar":
                     return self._json(projeto.salvar(dados["caminho"], dados["texto"]))
                 self._json({"erro": "rota desconhecida"}, 404)

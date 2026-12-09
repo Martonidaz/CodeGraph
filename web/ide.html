@@ -2,44 +2,99 @@
 <html lang="pt-br">
 <head>
 <meta charset="utf-8">
-<title>code_graph · IDE</title>
+<title>code_graph</title>
 <link rel="stylesheet" href="ide.css">
 </head>
 <body>
 <header class="topo">
   <div class="logo">code<b>_graph</b></div>
-  <div class="seg" role="tablist" aria-label="Nível da visão">
-    <button role="tab" data-nivel="modulos" aria-selected="true">Módulos (projeto)</button>
-    <button role="tab" data-nivel="chamadas" aria-selected="false">Chamadas (arquivo)</button>
-    <button role="tab" data-nivel="fluxo" aria-selected="false">Fluxo</button>
+  <div class="seg" role="tablist" aria-label="Visões" id="visoes"></div>
+  <span id="projeto-nome" class="caminho"></span>
+  <div class="espaco"></div>
+  <div class="seg" role="radiogroup" aria-label="Granularidade" id="granularidade">
+    <button role="radio" data-nivel="modulos" aria-checked="true" title="Quem importa quem no projeto">Projeto</button>
+    <button role="radio" data-nivel="chamadas" aria-checked="false" title="Quem chama quem no arquivo aberto">Arquivo</button>
+    <button role="radio" data-nivel="fluxo" aria-checked="false" title="Fluxo de controle de uma função">Função</button>
   </div>
-  <label class="funcao">função <input id="funcao" placeholder="(módulo)" aria-label="Função para o fluxo"></label>
   <span id="estado" class="estado" role="status" aria-live="polite">pronto</span>
-  <button id="salvar" title="Salvar (Ctrl+S)">Salvar</button>
+  <button id="salvar" class="botao" title="Salvar (Ctrl+S)">Salvar</button>
+  <button id="ajuda" class="botao" aria-expanded="false" title="Atalhos (?)">?</button>
 </header>
-<main class="area">
-  <nav class="painel" aria-label="Arquivos do projeto">
-    <h2 id="raiz">projeto</h2>
-    <ul id="arquivos"></ul>
-    <button id="novo">+ novo arquivo</button>
-  </nav>
-  <section class="editor-caixa" aria-label="Editor">
-    <div class="aba"><span id="aberto">—</span><span id="sujo" hidden>●</span></div>
-    <div class="editor">
-      <pre id="numeros" aria-hidden="true"></pre>
-      <textarea id="codigo" spellcheck="false" aria-label="Código" wrap="off"></textarea>
+
+<div id="painel-ajuda" class="ajuda" hidden>
+  <b>Atalhos</b> · <kbd>Alt</kbd>+<kbd>1</kbd> hierarquia · <kbd>Alt</kbd>+<kbd>2</kbd> editor · <kbd>Alt</kbd>+<kbd>3</kbd> inspetor ·
+  <kbd>Alt</kbd>+<kbd>4</kbd> timeline · <kbd>Ctrl</kbd>+<kbd>S</kbd> salvar · <kbd>Esc</kbd> e <kbd>Tab</kbd> saem do editor ·
+  roda do mouse = zoom · arrastar = mover · duplo clique num módulo = abrir
+</div>
+
+<main class="area" id="area">
+  <aside class="painel" id="p-hierarquia" data-painel="hierarquia">
+    <h2><button class="dobra" aria-expanded="true" aria-controls="c-hierarquia" data-alvo="hierarquia">Hierarquia</button>
+      <button id="expandir-tudo" class="mini" title="Expandir tudo">⊞</button><button id="recolher-tudo" class="mini" title="Recolher tudo">⊟</button></h2>
+    <div id="c-hierarquia" class="conteudo">
+      <ul id="arvore" class="arvore" role="tree" aria-label="Arquivos e definições"></ul>
+      <button id="novo" class="botao">+ novo arquivo</button>
     </div>
+  </aside>
+
+  <section class="centro">
+    <section class="painel editor-caixa" id="p-editor" data-painel="editor">
+      <h2><button class="dobra" aria-expanded="true" aria-controls="c-editor" data-alvo="editor">Editor</button>
+        <span id="aberto" class="caminho">—</span><span id="sujo" class="sujo" hidden title="não salvo">●</span></h2>
+      <div id="c-editor" class="conteudo editor">
+        <pre id="numeros" aria-hidden="true"></pre>
+        <textarea id="codigo" spellcheck="false" aria-label="Código" wrap="off"></textarea>
+      </div>
+    </section>
+
+    <section class="viewport" id="viewport" aria-label="Viewport">
+      <div class="grade"></div>
+      <div class="vbarra">
+        <span class="chip c-chama">— chama</span><span class="chip c-ref">┄ referencia</span>
+        <span class="chip c-din">⚠ dinâmica → ?</span><span class="chip c-imp">— importa</span>
+        <span id="crumb" class="chip"></span>
+      </div>
+      <div class="vzoom"><button id="zoom-mais" class="mini" aria-label="Aproximar">+</button><button id="zoom-menos" class="mini" aria-label="Afastar">−</button><button id="zoom-ajustar" class="mini" aria-label="Ajustar à tela">⤢</button></div>
+      <div id="erros" class="erros" role="alert"></div>
+      <svg id="grafo" role="img" aria-label="Grafo da visão atual"><g id="camada"></g></svg>
+      <div id="externos" class="externos"></div>
+      <iframe id="fisica" title="Visão Física (protótipo)" hidden></iframe>
+      <div id="em-breve" class="em-breve" hidden></div>
+    </section>
   </section>
-  <section class="painel grafo-caixa" aria-label="Visão">
-    <div class="legenda">
-      <span class="l-chama">— chama</span><span class="l-ref">┄ referencia</span>
-      <span class="l-din">⚠ dinâmica → ?</span><span class="l-imp">— importa</span>
+
+  <aside class="painel" id="p-inspetor" data-painel="inspetor">
+    <h2><button class="dobra" aria-expanded="true" aria-controls="c-inspetor" data-alvo="inspetor">Inspetor</button></h2>
+    <div id="c-inspetor" class="conteudo">
+      <div id="sel-titulo" class="sel-titulo">clique num nó</div>
+      <div class="card wwh">
+        <div><span class="k-oque">O quê</span><span id="oque">—</span></div>
+        <div><span class="k-porque">Por quê</span><span id="porque">—</span></div>
+        <div><span class="k-como">Como</span><span id="como">—</span></div>
+      </div>
+      <h3>Ligações</h3>
+      <ul id="ligacoes" class="ligacoes"></ul>
+      <p class="nota">Toda aresta acima existe no código (análise estática). Nada aqui é inferido por IA.</p>
     </div>
-    <div id="erros" class="erros" role="alert"></div>
-    <div class="grafo"><svg id="grafo" role="img" aria-label="Grafo da visão atual"></svg></div>
-    <div id="externos" class="externos"></div>
-  </section>
+  </aside>
 </main>
+
+<footer class="painel timeline" id="p-timeline" data-painel="timeline">
+  <h2><button class="dobra" aria-expanded="true" aria-controls="c-timeline" data-alvo="timeline">Timeline</button>
+    <span id="contador" class="caminho">passo 0 de 0</span></h2>
+  <div id="c-timeline" class="conteudo">
+    <div class="ctrl">
+      <button id="inicio" class="mini" aria-label="Início">⏮</button>
+      <button id="anterior" class="mini" aria-label="Passo anterior">◀</button>
+      <button id="tocar" class="play" aria-label="Tocar">▶</button>
+      <button id="proximo" class="mini" aria-label="Próximo passo">▶</button>
+      <button id="fim" class="mini" aria-label="Fim">⏭</button>
+      <input id="agulha" type="range" min="0" max="0" value="0" aria-label="Posição na timeline">
+      <span class="dica">percurso estático: nós na ordem das camadas (em execução real, na Física, a ordem vem do trace)</span>
+    </div>
+    <div id="faixas" class="faixas"></div>
+  </div>
+</footer>
 <script src="ide.js"></script>
 </body>
 </html>

@@ -1,151 +1,358 @@
-// code_graph IDE: editor + visão ao vivo. Toda a estrutura vem do servidor (análise estática);
-// aqui só desenhamos. Nenhuma biblioteca externa: funciona offline.
+// code_graph · app. A estrutura vem toda do servidor (análise estática do código);
+// este arquivo só desenha, guarda o estado da interface e responde ao usuário. Sem bibliotecas externas.
 "use strict";
 const $ = s => document.querySelector(s);
-const estado = { nivel: "modulos", aberto: null, buffers: {}, salvos: {}, pedido: 0, timer: null };
-window.__ide = estado;
+const $$ = s => [...document.querySelectorAll(s)];
+const NS = "http://www.w3.org/2000/svg";
+const W = 170, H = 34;                               // tamanho de um nó em px
 
+const VISOES = [                                     // [id, rótulo, fase do roadmap se ainda não existe]
+  ["fluxograma", "Fluxograma"], ["fisica", "Física"], ["qualidade", "Qualidade", 5], ["integracoes", "Integrações", 6],
+  ["arquitetura", "Arquitetura", 7], ["dependencias", "Dependências", 8], ["paralelismo", "Paralelismo", 9],
+  ["ambientes", "Ambientes", 10], ["dados", "Dados", 11]];
+
+const est = {
+  visao: "fluxograma", nivel: "modulos", funcao: null, aberto: null,
+  buffers: {}, salvos: {}, simbolos: {}, pedido: 0, timer: null,
+  grafo: { nos: [], arestas: [] }, sel: null, ocultos: new Set(),
+  passos: [], passo: -1, tocando: null, zoom: null,
+  paineis: JSON.parse(localStorage.getItem("cg.paineis") || "{}"),   // {nome: true se recolhido}
+  expandidos: new Set(JSON.parse(localStorage.getItem("cg.arvore") || "[]")),
+};
+window.__codegraph = est;                             // para os testes de UI
+
+// ---------- utilidades ----------
 async function api(rota, dados) {
   const r = dados === undefined ? await fetch(rota)
     : await fetch(rota, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(dados) });
   return r.json();
 }
+const status = t => { $("#estado").textContent = t; };
+const pendentes = () => Object.fromEntries(Object.entries(est.buffers).filter(([c, t]) => t !== est.salvos[c]));
+const modDe = c => c.replace(/\.py$/, "").replace(/(^|\/)__init__$/, "").replaceAll("/", ".");
+const el = (tag, attrs = {}, txt) => { const e = document.createElement(tag); Object.assign(e, attrs); if (txt != null) e.textContent = txt; return e; };
 
-function status(t) { $("#estado").textContent = t; }
+// ---------- painéis que expandem/recolhem ----------
+function aplicarPaineis() {
+  for (const p of $$("[data-painel]")) {
+    const rec = !!est.paineis[p.dataset.painel];
+    p.classList.toggle("recolhido", rec);
+    p.querySelector(".dobra").setAttribute("aria-expanded", !rec);
+  }
+  localStorage.setItem("cg.paineis", JSON.stringify(est.paineis));
+}
+function alternarPainel(nome) { est.paineis[nome] = !est.paineis[nome]; aplicarPaineis(); ajustar(); }
+$$(".dobra").forEach(b => b.onclick = () => alternarPainel(b.dataset.alvo));
+document.addEventListener("keydown", e => {
+  if (e.altKey && ["1", "2", "3", "4"].includes(e.key)) {
+    e.preventDefault(); alternarPainel(["hierarquia", "editor", "inspetor", "timeline"][+e.key - 1]);
+  } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") { e.preventDefault(); salvar(); }
+  else if (e.key === "?" && document.activeElement !== $("#codigo")) alternarAjuda();
+});
+function alternarAjuda() { const p = $("#painel-ajuda"); p.hidden = !p.hidden; $("#ajuda").setAttribute("aria-expanded", !p.hidden); }
+$("#ajuda").onclick = alternarAjuda;
 
+// ---------- visões (abas) ----------
+for (const [id, rot, fase] of VISOES) {
+  const b = el("button", { role: "tab", className: fase ? "planejada" : "" }, rot);
+  b.dataset.visao = id; b.setAttribute("aria-selected", id === est.visao);
+  if (fase) b.title = `planejada · fase ${fase} do roadmap`;
+  b.onclick = () => trocarVisao(id); $("#visoes").appendChild(b);
+}
+function trocarVisao(id) {
+  est.visao = id;
+  $$("[data-visao]").forEach(b => b.setAttribute("aria-selected", b.dataset.visao === id));
+  const [, rot, fase] = VISOES.find(v => v[0] === id);
+  $("#fisica").hidden = id !== "fisica";
+  if (id === "fisica" && !$("#fisica").src) $("#fisica").src = "index.html";
+  const eb = $("#em-breve"); eb.hidden = !fase;
+  if (fase) eb.innerHTML = `<b>${rot}</b><span>Esta visão está planejada para a fase ${fase} do roadmap (docs/ROADMAP.md).</span><span>As maquetes mostram como ela vai ficar.</span>`;
+  $("#granularidade").style.visibility = id === "fluxograma" ? "visible" : "hidden";
+}
+
+// ---------- granularidade: Projeto (módulos) · Arquivo (chamadas) · Função (fluxo) ----------
+function trocarNivel(nivel, funcao = est.funcao) {
+  est.nivel = nivel; est.funcao = nivel === "fluxo" ? funcao : null;
+  $$("[data-nivel]").forEach(b => b.setAttribute("aria-checked", b.dataset.nivel === nivel));
+  est.sel = null; est.zoom = null; analisar();
+}
+$$("[data-nivel]").forEach(b => b.onclick = () => trocarNivel(b.dataset.nivel));
+
+// ---------- hierarquia: pastas → arquivos → classes → métodos ----------
 async function carregarProjeto() {
   const p = await api("/api/projeto");
-  $("#raiz").textContent = p.raiz;
-  const ul = $("#arquivos"); ul.innerHTML = "";
-  for (const a of p.arquivos) {
-    const li = document.createElement("li");
-    li.textContent = a; li.tabIndex = 0; li.dataset.caminho = a;
-    li.onclick = () => abrir(a);
-    li.onkeydown = e => { if (e.key === "Enter") abrir(a); };
-    ul.appendChild(li);
-  }
-  if (p.arquivos.length && !estado.aberto) await abrir(p.arquivos.includes("main.py") ? "main.py" : p.arquivos[0]);
-  else analisar();
+  $("#projeto-nome").textContent = "📂 " + p.raiz;
+  for (const c of p.arquivos) if (!(c in est.buffers)) est.buffers[c] = est.salvos[c] = undefined;
+  await atualizarSimbolos();
+  if (!est.aberto && p.arquivos.length) await abrir(p.arquivos.includes("main.py") ? "main.py" : p.arquivos[0]);
 }
+async function atualizarSimbolos() {
+  est.simbolos = await api("/api/simbolos", { buffers: pendentes() });
+  desenharArvore();
+}
+function desenharArvore() {
+  const raiz = {};                                   // monta a árvore de pastas a partir dos caminhos
+  for (const c of Object.keys(est.simbolos)) {
+    let n = raiz; const partes = c.split("/");
+    partes.slice(0, -1).forEach((p, i) => { const k = partes.slice(0, i + 1).join("/") + "/"; n[k] ??= {}; n = n[k]; });
+    n[c] = null;
+  }
+  const ul = $("#arvore"); ul.innerHTML = "";
+  const item = (id, rotulo, tipo, filhos, acao) => {
+    const li = el("li", { role: "treeitem" }); li.dataset.id = id;
+    const tem = filhos && filhos.length;
+    if (tem) li.setAttribute("aria-expanded", est.expandidos.has(id));
+    if (est.ocultos.has(id)) li.classList.add("oculto");
+    const linha = el("div", { tabIndex: 0 });
+    if ((est.sel && est.sel === id) || (tipo === "arquivo" && id === est.aberto)) linha.classList.add("sel");
+    const seta = el("span", { className: "seta" }, tem ? (est.expandidos.has(id) ? "▾" : "▸") : "");
+    seta.onclick = ev => { ev.stopPropagation(); dobrarItem(id); };
+    linha.append(seta, el("span", { className: "nome t-" + tipo }, rotulo));
+    if (tipo !== "pasta") {
+      const olho = el("button", { className: "olho", title: "ocultar/mostrar no grafo", ariaLabel: "ocultar " + rotulo }, est.ocultos.has(id) ? "◌" : "👁");
+      olho.onclick = ev => { ev.stopPropagation(); est.ocultos.has(id) ? est.ocultos.delete(id) : est.ocultos.add(id); desenharArvore(); desenhar(); };
+      linha.appendChild(olho);
+    }
+    if (est.simbolos[id] === null) li.classList.add("erro");
+    linha.onclick = acao;
+    linha.onkeydown = ev => {
+      if (ev.key === "Enter") acao();
+      if (ev.key === "ArrowRight" && tem && !est.expandidos.has(id)) dobrarItem(id);
+      if (ev.key === "ArrowLeft" && tem && est.expandidos.has(id)) dobrarItem(id);
+    };
+    li.appendChild(linha);
+    if (tem) { const sub = el("ul", { role: "group" }); filhos.forEach(f => sub.appendChild(f)); li.appendChild(sub); }
+    return li;
+  };
+  const simb = (arq, s) => item(arq + "::" + s.nome, s.nome.split(".").pop(), s.tipo,
+    s.filhos.map(f => simb(arq, f)), async () => { await abrir(arq, s.linha); trocarNivel("fluxo", s.tipo === "classe" ? null : s.nome); });
+  const nivel = n => Object.keys(n).sort((a, b) => (b.endsWith("/") - a.endsWith("/")) || a.localeCompare(b)).map(k =>
+    k.endsWith("/") ? item(k, k.slice(0, -1).split("/").pop() + "/", "pasta", nivel(n[k]), () => dobrarItem(k))
+      : item(k, k.split("/").pop(), "arquivo", (est.simbolos[k] || []).map(s => simb(k, s)), () => abrir(k)));
+  nivel(raiz).forEach(li => ul.appendChild(li));
+}
+function dobrarItem(id) {
+  est.expandidos.has(id) ? est.expandidos.delete(id) : est.expandidos.add(id);
+  localStorage.setItem("cg.arvore", JSON.stringify([...est.expandidos])); desenharArvore();
+}
+function todos(sel) { return Object.keys(est.simbolos).flatMap(c => [c, ...c.split("/").slice(0, -1).map((_, i, a) => a.slice(0, i + 1).join("/") + "/"),
+  ...(est.simbolos[c] || []).flatMap(s => [c + "::" + s.nome])]); }
+$("#expandir-tudo").onclick = () => { todos().forEach(i => est.expandidos.add(i)); localStorage.setItem("cg.arvore", JSON.stringify([...est.expandidos])); desenharArvore(); };
+$("#recolher-tudo").onclick = () => { est.expandidos.clear(); localStorage.setItem("cg.arvore", "[]"); desenharArvore(); };
 
-async function abrir(caminho) {
-  if (!(caminho in estado.buffers)) {
+// ---------- editor ----------
+async function abrir(caminho, linha) {
+  if (est.buffers[caminho] === undefined) {
     const r = await api("/api/arquivo?caminho=" + encodeURIComponent(caminho));
-    estado.buffers[caminho] = r.texto ?? ""; estado.salvos[caminho] = r.texto ?? "";
+    est.buffers[caminho] = est.salvos[caminho] = r.texto ?? "";
   }
-  estado.aberto = caminho;
-  $("#codigo").value = estado.buffers[caminho];
-  $("#aberto").textContent = caminho;
-  document.querySelectorAll("#arquivos li").forEach(li => li.setAttribute("aria-current", li.dataset.caminho === caminho));
-  numerar(); marcarSujo(); analisar();
+  const trocou = est.aberto !== caminho;
+  est.aberto = caminho;
+  $("#codigo").value = est.buffers[caminho]; $("#aberto").textContent = caminho;
+  numerar(); marcarSujo(); desenharArvore();
+  if (linha) irParaLinha(linha);
+  if (trocou && est.nivel !== "modulos") est.zoom = null;
+  analisar();
 }
-
-function numerar() {
-  const n = $("#codigo").value.split("\n").length;
-  $("#numeros").textContent = Array.from({ length: n }, (_, i) => i + 1).join("\n");
+function irParaLinha(n) {
+  const t = $("#codigo"), pos = t.value.split("\n").slice(0, n - 1).join("\n").length + (n > 1 ? 1 : 0);
+  t.setSelectionRange(pos, pos); t.scrollTop = (n - 3) * 21;
 }
-function marcarSujo() { $("#sujo").hidden = estado.buffers[estado.aberto] === estado.salvos[estado.aberto]; }
-
-// Ao digitar: espera 300 ms sem teclas ("debounce") e reanalisa. O arquivo NÃO precisa estar salvo.
-$("#codigo").addEventListener("input", () => {
-  estado.buffers[estado.aberto] = $("#codigo").value;
-  numerar(); marcarSujo();
-  clearTimeout(estado.timer); estado.timer = setTimeout(analisar, 300);
+function numerar() { $("#numeros").textContent = Array.from({ length: $("#codigo").value.split("\n").length }, (_, i) => i + 1).join("\n"); }
+function marcarSujo() { $("#sujo").hidden = est.buffers[est.aberto] === est.salvos[est.aberto]; }
+$("#codigo").addEventListener("input", () => {             // digitou: reanalisa após 300 ms sem teclas (debounce)
+  est.buffers[est.aberto] = $("#codigo").value; numerar(); marcarSujo();
+  clearTimeout(est.timer); est.timer = setTimeout(() => { analisar(); atualizarSimbolos(); }, 300);
 });
 $("#codigo").addEventListener("scroll", () => { $("#numeros").scrollTop = $("#codigo").scrollTop; });
 $("#codigo").addEventListener("keydown", e => {
-  if (e.key === "Tab" && !e.shiftKey && !e.ctrlKey) {            // Tab insere 4 espaços; Esc + Tab sai do editor
-    if (estado.escapou) { estado.escapou = false; return; }
-    e.preventDefault();
-    const t = e.target, i = t.selectionStart;
-    t.setRangeText("    ", i, t.selectionEnd, "end"); t.dispatchEvent(new Event("input"));
+  if (e.key === "Tab" && !e.shiftKey && !e.ctrlKey && !est.escapou) {
+    e.preventDefault(); e.target.setRangeText("    ", e.target.selectionStart, e.target.selectionEnd, "end");
+    e.target.dispatchEvent(new Event("input"));
   }
-  estado.escapou = e.key === "Escape";
+  est.escapou = e.key === "Escape";
 });
-
-async function analisar() {
-  const meu = ++estado.pedido;                    // descarta respostas antigas que cheguem atrasadas
-  status("analisando…");
-  const pendentes = {};
-  for (const [c, t] of Object.entries(estado.buffers)) if (t !== estado.salvos[c]) pendentes[c] = t;
-  const dados = { nivel: estado.nivel, buffers: pendentes };
-  if (estado.nivel !== "modulos") Object.assign(dados, { caminho: estado.aberto, texto: estado.buffers[estado.aberto], funcao: $("#funcao").value || null });
-  const r = await api("/api/analisar", dados);
-  if (meu !== estado.pedido) return;
-  desenhar(r);
-  const n = Object.keys(r.erros || {}).length;
-  status(n ? `${n} arquivo(s) com erro de sintaxe` : `${r.nos.length} nós · ${r.arestas.length} arestas`);
-}
-
-function desenhar(r) {
-  const svg = $("#grafo"), NS = "http://www.w3.org/2000/svg";
-  const cores = { chama: "#6ccf7f", referencia: "#5aa9ff", dinamica: "#f2b24c", importa: "#a98bff", fluxo: "#9aa6ba" };
-  svg.innerHTML = `<defs>${Object.entries(cores).map(([t, c]) =>
-    `<marker id="s-${t}" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="${c}"/></marker>`).join("")}</defs>`;
-  $("#erros").textContent = Object.entries(r.erros || {}).map(([c, m]) => `${c}: ${m}`).join("\n");
-  document.querySelectorAll("#arquivos li").forEach(li => li.classList.toggle("erro", li.dataset.caminho in (r.erros || {})));
-  const W = 170, H = 34, pos = {};
-  let mx = 0, my = 0;
-  for (const n of r.nos) { pos[n.id] = n; mx = Math.max(mx, n.x + W); my = Math.max(my, n.y + H); }
-  svg.setAttribute("width", mx + 40); svg.setAttribute("height", my + 40);
-  for (const a of r.arestas) {
-    const o = pos[a.origem], d = pos[a.destino]; if (!o || !d) continue;
-    const x1 = o.x + W / 2, y1 = o.y + H, x2 = d.x + W / 2, y2 = d.y;
-    const p = document.createElementNS(NS, "path");
-    const volta = y2 <= y1;                           // aresta para cima (laço/ciclo): curva pela lateral
-    p.setAttribute("d", volta ? `M${o.x + W} ${o.y + H / 2} C ${o.x + W + 60} ${o.y + H / 2}, ${d.x + W + 60} ${d.y + H / 2}, ${d.x + W} ${d.y + H / 2}`
-                              : `M${x1} ${y1} C ${x1} ${(y1 + y2) / 2}, ${x2} ${(y1 + y2) / 2}, ${x2} ${y2}`);
-    p.setAttribute("class", "ar " + a.tipo);
-    p.setAttribute("marker-end", `url(#s-${a.tipo})`);
-    const tt = document.createElementNS(NS, "title"); tt.textContent = `${a.tipo}: ${a.origem} → ${a.destino}${a.detalhe ? " · " + a.detalhe : ""}`;
-    p.appendChild(tt); svg.appendChild(p);
-    if (a.detalhe && a.tipo !== "dinamica") {
-      const t = document.createElementNS(NS, "text"); t.setAttribute("class", "rotulo-ar");
-      t.setAttribute("x", (x1 + x2) / 2 + 4); t.setAttribute("y", (y1 + y2) / 2); t.textContent = a.detalhe; svg.appendChild(t);
-    }
-  }
-  const modAtual = estado.aberto ? estado.aberto.replace(/\.py$/, "").replace(/\/__init__$/, "").replaceAll("/", ".") : "";
-  for (const n of r.nos) {
-    const g = document.createElementNS(NS, "g");
-    const desconhecido = n.rotulo === "?";
-    g.setAttribute("class", "no" + (desconhecido ? " desconhecido" : "") + (estado.nivel === "modulos" && n.id === modAtual ? " atual" : ""));
-    g.dataset.id = n.id;
-    const texto = n.rotulo.length > 22 ? n.rotulo.slice(0, 21) + "…" : n.rotulo;
-    g.innerHTML = `<rect x="${n.x}" y="${n.y}" width="${W}" height="${H}" rx="${n.forma === "decisao" ? 14 : 7}"/><text x="${n.x + 10}" y="${n.y + 22}"></text><title></title>`;
-    g.querySelector("text").textContent = texto; g.querySelector("title").textContent = n.rotulo;
-    if (estado.nivel === "modulos" && !desconhecido) {      // clicar num módulo abre o arquivo dele
-      const arq = $(`#arquivos li[data-caminho="${n.id.replaceAll(".", "/")}.py"]`) || $(`#arquivos li[data-caminho="${n.id.replaceAll(".", "/")}/__init__.py"]`);
-      if (arq) { g.classList.add("clicavel"); g.onclick = () => abrir(arq.dataset.caminho); }
-    }
-    svg.appendChild(g);
-  }
-  $("#externos").textContent = r.externos && Object.keys(r.externos).length
-    ? "bibliotecas de fora: " + [...new Set(Object.values(r.externos).flat())].sort().join(", ") : "";
-}
-
-document.querySelectorAll("[data-nivel]").forEach(b => b.onclick = () => {
-  estado.nivel = b.dataset.nivel;
-  document.querySelectorAll("[data-nivel]").forEach(x => x.setAttribute("aria-selected", x === b));
-  analisar();
-});
-$("#funcao").addEventListener("input", () => { clearTimeout(estado.timer); estado.timer = setTimeout(analisar, 300); });
-
 async function salvar() {
-  const c = estado.aberto; if (!c) return;
-  const r = await api("/api/salvar", { caminho: c, texto: estado.buffers[c] });
-  if (r.ok) { estado.salvos[c] = estado.buffers[c]; marcarSujo(); status("salvo: " + c); }
-  else status("erro ao salvar: " + r.erro);
+  const c = est.aberto; if (!c) return;
+  const r = await api("/api/salvar", { caminho: c, texto: est.buffers[c] });
+  if (r.ok) { est.salvos[c] = est.buffers[c]; marcarSujo(); status("salvo: " + c); } else status("erro ao salvar: " + r.erro);
 }
 $("#salvar").onclick = salvar;
-document.addEventListener("keydown", e => { if ((e.ctrlKey || e.metaKey) && e.key === "s") { e.preventDefault(); salvar(); } });
-
 $("#novo").onclick = async () => {
-  const nome = prompt("Nome do arquivo (ex.: pacote/novo.py):");
-  if (!nome) return;
+  const nome = prompt("Nome do arquivo (ex.: pacote/novo.py):"); if (!nome) return;
   const c = nome.endsWith(".py") ? nome : nome + ".py";
-  estado.buffers[c] = ""; estado.salvos[c] = null;
   const r = await api("/api/salvar", { caminho: c, texto: "" });
-  if (r.ok) { estado.salvos[c] = ""; await carregarProjeto(); await abrir(c); } else status("erro: " + r.erro);
+  if (r.ok) { est.buffers[c] = est.salvos[c] = ""; await carregarProjeto(); await abrir(c); } else status("erro: " + r.erro);
 };
 
-carregarProjeto();
+// ---------- análise ----------
+async function analisar() {
+  const meu = ++est.pedido;                               // ignora respostas antigas que cheguem atrasadas
+  status("analisando…");
+  const d = { nivel: est.nivel, buffers: pendentes() };
+  if (est.nivel !== "modulos") Object.assign(d, { caminho: est.aberto, texto: est.buffers[est.aberto], funcao: est.funcao });
+  const r = await api("/api/analisar", d);
+  if (meu !== est.pedido) return;
+  est.grafo = r;
+  est.passos = [...r.nos].sort((a, b) => a.y - b.y || a.x - b.x).map(n => n.id);
+  if (est.passo >= est.passos.length) est.passo = est.passos.length - 1;
+  if (est.sel && !r.nos.some(n => n.id === est.sel)) est.sel = null;
+  $("#crumb").textContent = { modulos: "projeto inteiro", chamadas: est.aberto || "", fluxo: `${est.aberto} › ${est.funcao || "(nível do módulo)"}` }[est.nivel];
+  desenhar(); desenharTimeline(); inspecionar();
+  const ne = Object.keys(r.erros || {}).length;
+  status(ne ? `${ne} arquivo(s) com erro de sintaxe` : `${r.nos.length} nós · ${r.arestas.length} arestas`);
+}
+
+// ---------- desenho do grafo (com zoom e arrasto) ----------
+function ocultoNo(id) {
+  if (est.nivel === "modulos") return [...est.ocultos].some(o => !o.includes("::") && modDe(o) === id);
+  return [...est.ocultos].some(o => o === `${est.aberto}::${id}`);
+}
+function desenhar() {
+  const r = est.grafo, g = $("#camada"), svg = $("#grafo");
+  const cores = { chama: "#6ccf7f", referencia: "#5aa9ff", dinamica: "#f2b24c", importa: "#a98bff", fluxo: "#9aa6ba" };
+  svg.querySelector("defs")?.remove();
+  svg.insertAdjacentHTML("afterbegin", `<defs>${Object.entries(cores).map(([t, c]) =>
+    `<marker id="s-${t}" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="${c}"/></marker>`).join("")}</defs>`);
+  g.innerHTML = "";
+  $("#erros").textContent = Object.entries(r.erros || {}).map(([c, m]) => `${c}: ${m}`).join("\n");
+  const visiveis = r.nos.filter(n => !ocultoNo(n.id)), pos = Object.fromEntries(visiveis.map(n => [n.id, n]));
+  const vizinhos = new Set(est.sel ? r.arestas.flatMap(a => a.origem === est.sel || a.destino === est.sel ? [a.origem, a.destino] : []) : []);
+  for (const a of r.arestas) {
+    const o = pos[a.origem], d = pos[a.destino]; if (!o || !d) continue;
+    const x1 = o.x + W / 2, y1 = o.y + H, x2 = d.x + W / 2, y2 = d.y, volta = y2 <= y1;
+    const p = document.createElementNS(NS, "path");
+    p.setAttribute("d", volta ? `M${o.x + W} ${o.y + H / 2} C ${o.x + W + 70} ${o.y + H / 2}, ${d.x + W + 70} ${d.y + H / 2}, ${d.x + W} ${d.y + H / 2}`
+      : `M${x1} ${y1} C ${x1} ${(y1 + y2) / 2}, ${x2} ${(y1 + y2) / 2}, ${x2} ${y2}`);
+    p.setAttribute("class", "ar " + a.tipo + (est.sel && !(a.origem === est.sel || a.destino === est.sel) ? " apagada" : ""));
+    p.setAttribute("marker-end", `url(#s-${a.tipo})`);
+    const t = document.createElementNS(NS, "title");
+    t.textContent = `${a.tipo}: ${a.origem} → ${a.destino}${a.detalhe ? " · " + a.detalhe : ""}`; p.appendChild(t); g.appendChild(p);
+    if (a.detalhe && a.tipo !== "dinamica") {
+      const tx = document.createElementNS(NS, "text"); tx.setAttribute("class", "rotulo-ar");
+      tx.setAttribute("x", (x1 + x2) / 2 + 4); tx.setAttribute("y", (y1 + y2) / 2); tx.textContent = a.detalhe; g.appendChild(tx);
+    }
+  }
+  const atual = est.aberto ? modDe(est.aberto) : "", passoId = est.passos[est.passo];
+  for (const n of visiveis) {
+    const ng = document.createElementNS(NS, "g"), desc = n.rotulo === "?";
+    ng.setAttribute("class", ["no", desc && "desconhecido", est.nivel === "modulos" && n.id === atual && "atual",
+      n.id === est.sel && "sel", n.id === passoId && "passo", est.sel && n.id !== est.sel && !vizinhos.has(n.id) && "apagado"].filter(Boolean).join(" "));
+    ng.dataset.id = n.id; ng.setAttribute("tabindex", 0);
+    ng.innerHTML = `<rect x="${n.x}" y="${n.y}" width="${W}" height="${H}" rx="${n.forma === "decisao" ? 14 : 7}"/><text x="${n.x + 10}" y="${n.y + 22}"></text><title></title>`;
+    ng.querySelector("text").textContent = n.rotulo.length > 22 ? n.rotulo.slice(0, 21) + "…" : n.rotulo;
+    ng.querySelector("title").textContent = n.rotulo;
+    ng.onclick = ev => { ev.stopPropagation(); selecionar(n.id === est.sel ? null : n.id); };
+    ng.onkeydown = ev => { if (ev.key === "Enter") selecionar(n.id); };
+    ng.ondblclick = () => abrirNo(n.id);
+    g.appendChild(ng);
+  }
+  $("#externos").textContent = r.externos && Object.keys(r.externos).length
+    ? "bibliotecas de fora (não viram nós): " + [...new Set(Object.values(r.externos).flat())].sort().join(", ") : "";
+  if (!est.zoom) ajustar(); else aplicarZoom();
+}
+function abrirNo(id) {
+  if (est.nivel === "modulos") {
+    const c = Object.keys(est.simbolos).find(c => modDe(c) === id); if (c) { abrir(c); trocarNivel("chamadas"); }
+  } else if (est.nivel === "chamadas" && est.simbolos[est.aberto]) {
+    const todosS = est.simbolos[est.aberto].flatMap(s => [s, ...s.filhos]), s = todosS.find(s => s.nome === id);
+    if (s) { irParaLinha(s.linha); if (s.tipo !== "classe") trocarNivel("fluxo", s.nome); }
+  }
+}
+function ajustar() {
+  const nos = est.grafo.nos, vp = $("#viewport").getBoundingClientRect();
+  if (!nos.length || !vp.width) { est.zoom = { k: 1, x: 0, y: 0 }; return aplicarZoom(); }
+  const mx = Math.max(...nos.map(n => n.x + W)) + 100, my = Math.max(...nos.map(n => n.y + H)) + 40;
+  const k = Math.min(1.4, (vp.width - 20) / mx, (vp.height - 110) / my);
+  est.zoom = { k, x: (vp.width - mx * k) / 2, y: 80 }; aplicarZoom();
+}
+function aplicarZoom() { const z = est.zoom; $("#camada").setAttribute("transform", `translate(${z.x} ${z.y}) scale(${z.k})`); }
+function zoomEm(f, cx, cy) {
+  const z = est.zoom || { k: 1, x: 0, y: 0 }, vp = $("#viewport").getBoundingClientRect();
+  cx ??= vp.width / 2; cy ??= vp.height / 2;
+  const k = Math.max(0.2, Math.min(4, z.k * f));
+  est.zoom = { k, x: cx - (cx - z.x) * (k / z.k), y: cy - (cy - z.y) * (k / z.k) }; aplicarZoom();
+}
+$("#zoom-mais").onclick = () => zoomEm(1.2); $("#zoom-menos").onclick = () => zoomEm(1 / 1.2); $("#zoom-ajustar").onclick = ajustar;
+$("#viewport").addEventListener("wheel", e => { e.preventDefault(); const r = $("#viewport").getBoundingClientRect(); zoomEm(e.deltaY < 0 ? 1.1 : 1 / 1.1, e.clientX - r.left, e.clientY - r.top); }, { passive: false });
+$("#viewport").addEventListener("pointerdown", e => {
+  if (e.target.closest(".no,button,iframe")) return;
+  const ini = { x: e.clientX, y: e.clientY, z: { ...(est.zoom || { k: 1, x: 0, y: 0 }) } }; let moveu = false;
+  $("#viewport").classList.add("arrastando");
+  const mover = ev => { moveu = true; est.zoom = { ...ini.z, x: ini.z.x + ev.clientX - ini.x, y: ini.z.y + ev.clientY - ini.y }; aplicarZoom(); };
+  const soltar = () => { $("#viewport").classList.remove("arrastando"); removeEventListener("pointermove", mover); removeEventListener("pointerup", soltar); if (!moveu) selecionar(null); };
+  addEventListener("pointermove", mover); addEventListener("pointerup", soltar);
+});
+new ResizeObserver(() => est.zoom && est.grafo.nos.length && ajustar()).observe($("#viewport"));
+
+// ---------- inspetor: O quê / Por quê / Como (gerado a partir das arestas, sem IA) ----------
+function selecionar(id) { est.sel = id; desenhar(); inspecionar(); }
+function inspecionar() {
+  const id = est.sel, r = est.grafo;
+  const lig = $("#ligacoes"); lig.innerHTML = "";
+  if (!id) { $("#sel-titulo").textContent = "clique num nó"; ["#oque", "#porque", "#como"].forEach(s => $(s).textContent = "—"); return; }
+  const n = r.nos.find(n => n.id === id) || { rotulo: id };
+  const sai = r.arestas.filter(a => a.origem === id), entra = r.arestas.filter(a => a.destino === id);
+  const nomes = l => l.length ? l.join(", ") : "nenhum";
+  const rot = x => (r.nos.find(n => n.id === x) || { rotulo: x }).rotulo;
+  $("#sel-titulo").textContent = n.rotulo;
+  let oque, porque, como;
+  if (n.rotulo === "?") {
+    const a = entra[0];
+    oque = `destino desconhecido de ${a?.origem}`;
+    porque = `a expressão "${a?.detalhe}" só tem valor quando o programa roda.`;
+    como = "a análise estática não executa o código, então não adivinha o destino. A visão Física mostrará o valor real no trace.";
+  } else if (est.nivel === "modulos") {
+    oque = `módulo ${id}`;
+    porque = `importa ${nomes(sai.filter(a => a.tipo === "importa").map(a => a.destino))}; é importado por ${nomes(entra.map(a => a.origem))}.`;
+    como = "no primeiro import, o Python executa o arquivo uma vez e guarda o módulo em sys.modules; os imports seguintes reaproveitam.";
+  } else if (est.nivel === "chamadas") {
+    oque = id === "<modulo>" ? "o código no nível do arquivo (fora de funções)" : (id.includes(".") ? "método " : "função ou classe ") + id;
+    porque = `chama ${nomes(sai.filter(a => a.tipo === "chama").map(a => a.destino))}; é chamada por ${nomes(entra.filter(a => a.tipo === "chama").map(a => a.origem))}.`;
+    como = "cada chamada cria um quadro (frame) novo na pilha com as variáveis locais; no return o quadro é descartado.";
+  } else {
+    oque = n.rotulo.replace(/^\d+: /, "");
+    porque = sai.length ? "depois: " + sai.map(a => `${rot(a.destino).replace(/^\d+: /, "")}${a.detalhe ? " (" + a.detalhe + ")" : ""}`).join(" · ") : "fim do caminho";
+    como = n.forma === "decisao" ? "a condição é avaliada e o interpretador salta para um de dois endereços (POP_JUMP_IF_FALSE no bytecode)."
+      : "o comando executa e o controle segue para o próximo nó.";
+  }
+  $("#oque").textContent = oque; $("#porque").textContent = porque; $("#como").textContent = como;
+  for (const a of [...sai.map(a => ["→", a.destino, a]), ...entra.map(a => ["←", a.origem, a])]) {
+    const li = el("li", {}, `${a[0]} ${a[2].tipo} ${rot(a[1])}${a[2].detalhe ? " · " + a[2].detalhe : ""}`);
+    li.onclick = () => selecionar(a[1]); lig.appendChild(li);
+  }
+}
+
+// ---------- timeline: percorre os nós em ordem de camada ----------
+function desenharTimeline() {
+  const n = est.passos.length, f = $("#faixas"); f.innerHTML = "";
+  $("#agulha").max = Math.max(0, n - 1); $("#agulha").value = Math.max(0, est.passo);
+  $("#contador").textContent = `passo ${est.passo + 1} de ${n}`;
+  const porCamada = {};
+  for (const [i, id] of est.passos.entries()) { const y = est.grafo.nos.find(x => x.id === id).y; (porCamada[y] ??= []).push([i, id]); }
+  Object.values(porCamada).slice(0, 5).forEach((itens, c) => {
+    const linha = el("div", { className: "faixa" }); linha.append(el("div", { className: "lab" }, `camada ${c}`));
+    const barra = el("div", { className: "barra" });
+    for (const [i, id] of itens) {
+      const s = el("div", { className: "sg" + (i < est.passo ? " feito" : i === est.passo ? " agora" : ""), title: id });
+      s.style.left = (100 * i / n) + "%"; s.style.width = `calc(${100 / n}% - 2px)`;
+      s.onclick = () => irPasso(i); barra.appendChild(s);
+    }
+    linha.appendChild(barra); f.appendChild(linha);
+  });
+}
+function irPasso(i) {
+  est.passo = Math.max(-1, Math.min(est.passos.length - 1, i));
+  est.sel = est.passos[est.passo] ?? null; desenhar(); inspecionar(); desenharTimeline();
+}
+function tocar() {
+  if (est.tocando) { clearInterval(est.tocando); est.tocando = null; $("#tocar").textContent = "▶"; $("#tocar").ariaLabel = "Tocar"; return; }
+  if (est.passo >= est.passos.length - 1) irPasso(-1);
+  $("#tocar").textContent = "⏸"; $("#tocar").ariaLabel = "Pausar";
+  est.tocando = setInterval(() => { if (est.passo >= est.passos.length - 1) tocar(); else irPasso(est.passo + 1); }, 700);
+}
+$("#inicio").onclick = () => irPasso(0); $("#fim").onclick = () => irPasso(est.passos.length - 1);
+$("#anterior").onclick = () => irPasso(est.passo - 1); $("#proximo").onclick = () => irPasso(est.passo + 1);
+$("#tocar").onclick = tocar; $("#agulha").oninput = e => irPasso(+e.target.value);
+
+aplicarPaineis(); trocarVisao("fluxograma"); carregarProjeto();

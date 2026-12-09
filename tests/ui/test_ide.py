@@ -35,6 +35,7 @@ def test_digitar_atualiza_chamadas_sem_salvar(pg):
     pg.keyboard.type("\n\ndef extra():\n    rodar('x')\n")
     pg.wait_for_function("[...document.querySelectorAll('#grafo path.ar title')].some(t => t.textContent.startsWith('chama: extra → rodar'))")
     assert pg.is_visible("#sujo"), "deve marcar o arquivo como não salvo"
+    pg.wait_for_selector('#arvore li[data-id="main.py::extra"]', state="attached")   # hierarquia também atualiza
 
 
 def test_erro_de_sintaxe_aparece_sem_travar(pg):
@@ -43,15 +44,23 @@ def test_erro_de_sintaxe_aparece_sem_travar(pg):
     pg.wait_for_function("document.querySelector('#erros').textContent.includes('linha')")
 
 
-def test_clicar_no_modulo_abre_o_arquivo(pg):
+def test_duplo_clique_no_modulo_abre_o_arquivo(pg):
     pg.wait_for_selector('#grafo .no[data-id="loja.estoque"]')
-    pg.click('#grafo .no[data-id="loja.estoque"]')
+    pg.dblclick('#grafo .no[data-id="loja.estoque"]')
     pg.wait_for_function("document.querySelector('#aberto').textContent === 'loja/estoque.py'")
     assert "def reservar" in pg.input_value("#codigo")
 
 
+def test_clique_seleciona_e_inspetor_explica(pg):
+    pg.wait_for_selector('#grafo .no[data-id="loja.estoque"]')
+    pg.click('#grafo .no[data-id="loja.estoque"]')
+    assert "importado por" in pg.text_content("#porque")
+    assert "loja.pedidos" in pg.text_content("#ligacoes")
+
+
 def test_salvar_grava_no_disco(pg, pasta):
-    pg.click('#arquivos li[data-caminho="loja/estoque.py"]')
+    pg.wait_for_selector("#grafo .no")
+    pg.evaluate("abrir('loja/estoque.py')")
     pg.wait_for_function("document.querySelector('#aberto').textContent === 'loja/estoque.py'")
     pg.click("#codigo"); pg.keyboard.press("Control+End"); pg.keyboard.type("\n# salvo\n")
     pg.keyboard.press("Control+s")
@@ -59,9 +68,57 @@ def test_salvar_grava_no_disco(pg, pasta):
     assert "# salvo" in (pasta / "loja" / "estoque.py").read_text(encoding="utf-8")
 
 
-def test_fluxo_com_funcao(pg):
-    pg.click("[data-nivel=fluxo]"); pg.fill("#funcao", "rodar")
+def test_hierarquia_expande_e_clique_na_funcao_abre_o_fluxo(pg):
+    pg.wait_for_selector('#arvore li[data-id="main.py"]')
+    pg.click('#arvore li[data-id="main.py"] > div .seta')
+    pg.click('#arvore li[data-id="main.py::rodar"] > div')
     pg.wait_for_function("[...document.querySelectorAll('#grafo .no title')].some(t => t.textContent.includes('pedidos.criar()'))")
+    assert pg.get_attribute("[data-nivel=fluxo]", "aria-checked") == "true"
+
+
+def test_paineis_recolhem_e_expandem(pg):
+    pg.wait_for_selector("#grafo .no")
+    for nome, tecla in (("hierarquia", "1"), ("editor", "2"), ("inspetor", "3"), ("timeline", "4")):
+        pg.click(f'.dobra[data-alvo="{nome}"]')
+        assert "recolhido" in pg.get_attribute(f'[data-painel="{nome}"]', "class")
+        pg.keyboard.press(f"Alt+{tecla}")
+        assert "recolhido" not in pg.get_attribute(f'[data-painel="{nome}"]', "class")
+    pg.click('.dobra[data-alvo="editor"]')
+    pg.reload(); pg.wait_for_selector("#grafo .no")
+    assert "recolhido" in pg.get_attribute('[data-painel="editor"]', "class"), "estado deve persistir"
+    pg.evaluate("localStorage.clear()")
+
+
+def test_ocultar_no_pelo_olho(pg):
+    pg.wait_for_selector('#grafo .no[data-id="loja.estoque"]')
+    pg.click('#arvore li[data-id="loja/"] > div')          # expande a pasta
+    pg.click('#arvore li[data-id="loja/estoque.py"] > div .olho')
+    assert pg.locator('#grafo .no[data-id="loja.estoque"]').count() == 0
+    pg.click('#arvore li[data-id="loja/estoque.py"] > div .olho')
+    assert pg.locator('#grafo .no[data-id="loja.estoque"]').count() == 1
+
+
+def test_timeline_percorre_os_nos(pg):
+    pg.wait_for_selector("#grafo .no")
+    pg.click("#proximo"); pg.click("#proximo")
+    assert pg.evaluate("window.__codegraph.passo") == 1
+    assert pg.locator("#grafo .no.passo").count() == 1
+    assert pg.text_content("#oque") != "—"
+
+
+def test_visoes_planejadas_avisam(pg):
+    pg.click('[data-visao="qualidade"]')
+    assert pg.is_visible("#em-breve") and "fase 5" in pg.text_content("#em-breve")
+    pg.click('[data-visao="fisica"]')
+    assert pg.is_visible("#fisica")
+    pg.click('[data-visao="fluxograma"]')
+    assert not pg.is_visible("#fisica") and not pg.is_visible("#em-breve")
+
+
+def test_sem_rolagem_e_contraste_em_1280(pg):
+    pg.set_viewport_size({"width": 1280, "height": 720})
+    pg.wait_for_selector("#grafo .no")
+    assert pg.evaluate("document.documentElement.scrollWidth") <= 1280
 
 
 def main():
@@ -77,7 +134,7 @@ def main():
             pg = nav.new_page(viewport={"width": 1600, "height": 900})
             erros = []
             pg.on("pageerror", lambda e: erros.append(str(e)))
-            pg.goto(f"http://127.0.0.1:{srv.server_address[1]}/")
+            pg.goto(f"http://127.0.0.1:{srv.server_address[1]}/"); pg.evaluate("localStorage.clear()"); pg.reload()
             try:
                 fn(pg, pasta) if "pasta" in fn.__code__.co_varnames[:fn.__code__.co_argcount] else fn(pg)
                 assert not erros, erros

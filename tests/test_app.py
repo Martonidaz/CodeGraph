@@ -39,6 +39,12 @@ class TestAPI(unittest.TestCase):
         destino = next(n for n in r["nos"] if n["id"] == din[0]["destino"])
         self.assertEqual(destino["rotulo"], "?")
 
+    def test_simbolos_com_linha(self):
+        r = self.p.simbolos({"x.py": "class A:\n    def m(self):\n        pass\ndef f():\n    pass\n", "y.py": "def (:"})
+        self.assertEqual([i["nome"] for i in r["x.py"]], ["A", "f"])
+        self.assertEqual(r["x.py"][0]["filhos"][0], {"nome": "A.m", "tipo": "metodo", "linha": 2, "filhos": []})
+        self.assertIsNone(r["y.py"])
+
     def test_fluxo(self):
         r = self.p.analisar("fluxo", "f.py", "if x:\n    y()\n")
         self.assertTrue(any(a["detalhe"] == "sim" for a in r["arestas"]))

@@ -3,6 +3,7 @@
 Cada função recebe/devolve dicionários simples (JSON). O desenho sai pronto (x, y),
 assim o navegador só pinta: toda a estrutura continua vindo da análise estática.
 """
+import ast
 from pathlib import Path
 
 from nucleo.analise.chamadas import grafo_do_codigo
@@ -39,6 +40,30 @@ class Projeto:
         p.parent.mkdir(parents=True, exist_ok=True)
         p.write_text(texto, encoding="utf-8")
         return {"ok": True}
+
+    def simbolos(self, buffers=None):
+        """Hierarquia: arquivo → classes/funções (com linha), para o painel da esquerda."""
+        buffers = dict(buffers or {})
+        r = {}
+        for rel in sorted(set(arquivos_py(self.raiz)) | set(buffers)):
+            texto = buffers.get(rel)
+            if texto is None:
+                texto = self.ler(rel)
+            try:
+                arvore = ast.parse(texto)
+            except SyntaxError:
+                r[rel] = None                      # None = arquivo com erro de sintaxe agora
+                continue
+            itens = []
+            for no in arvore.body:
+                if isinstance(no, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                    itens.append({"nome": no.name, "tipo": "funcao", "linha": no.lineno, "filhos": []})
+                elif isinstance(no, ast.ClassDef):
+                    itens.append({"nome": no.name, "tipo": "classe", "linha": no.lineno, "filhos": [
+                        {"nome": f"{no.name}.{m.name}", "tipo": "metodo", "linha": m.lineno, "filhos": []}
+                        for m in no.body if isinstance(m, (ast.FunctionDef, ast.AsyncFunctionDef))]})
+            r[rel] = itens
+        return r
 
     def analisar(self, nivel, caminho=None, texto=None, funcao=None, buffers=None):
         buffers = dict(buffers or {})
