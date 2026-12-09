@@ -1,0 +1,80 @@
+"""Servidor HTTP local (http.server da biblioteca padrão). Escuta só em 127.0.0.1."""
+import json
+import mimetypes
+import threading
+import webbrowser
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from urllib.parse import parse_qs, urlparse
+
+from nucleo.app.api import ForaDoProjeto, Projeto
+
+WEB = Path(__file__).resolve().parents[2] / "web"
+
+
+def criar_servidor(raiz, porta=0):
+    projeto = Projeto(raiz)
+
+    class Tratador(BaseHTTPRequestHandler):
+        def log_message(self, *a):            # silencioso no terminal
+            pass
+
+        def _json(self, dados, status=200):
+            corpo = json.dumps(dados, ensure_ascii=False).encode()
+            self.send_response(status)
+            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header("Content-Length", str(len(corpo)))
+            self.end_headers()
+            self.wfile.write(corpo)
+
+        def do_GET(self):
+            u = urlparse(self.path)
+            q = {k: v[0] for k, v in parse_qs(u.query).items()}
+            try:
+                if u.path == "/api/projeto":
+                    return self._json(projeto.listar())
+                if u.path == "/api/arquivo":
+                    return self._json({"texto": projeto.ler(q["caminho"])})
+                rel = "ide.html" if u.path == "/" else u.path.lstrip("/")
+                arq = (WEB / rel).resolve()
+                if WEB not in arq.parents or not arq.is_file():
+                    return self._json({"erro": "não encontrado"}, 404)
+                corpo = arq.read_bytes()
+                self.send_response(200)
+                self.send_header("Content-Type", mimetypes.guess_type(arq.name)[0] or "text/plain")
+                self.send_header("Content-Length", str(len(corpo)))
+                self.end_headers()
+                self.wfile.write(corpo)
+            except (ForaDoProjeto, KeyError, FileNotFoundError) as e:
+                self._json({"erro": str(e)}, 400)
+
+        def do_POST(self):
+            # só aceita pedidos da própria página (evita que outro site mande escrever arquivos)
+            origem = self.headers.get("Origin")
+            if origem and urlparse(origem).hostname not in ("127.0.0.1", "localhost"):
+                return self._json({"erro": "origem recusada"}, 403)
+            dados = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))) or b"{}")
+            try:
+                if self.path == "/api/analisar":
+                    return self._json(projeto.analisar(**dados))
+                if self.path == "/api/salvar":
+                    return self._json(projeto.salvar(dados["caminho"], dados["texto"]))
+                self._json({"erro": "rota desconhecida"}, 404)
+            except (ForaDoProjeto, KeyError, TypeError, ValueError) as e:
+                self._json({"erro": str(e)}, 400)
+
+    return ThreadingHTTPServer(("127.0.0.1", porta), Tratador)
+
+
+def abrir(raiz, porta=8765, navegador=True):
+    srv = criar_servidor(raiz, porta)
+    url = f"http://127.0.0.1:{srv.server_address[1]}/"
+    print(f"code_graph aberto em {url}  (pasta: {Path(raiz).resolve()})  · Ctrl+C para sair")
+    if navegador:
+        threading.Timer(0.5, webbrowser.open, [url]).start()
+    try:
+        srv.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        srv.server_close()

@@ -1,0 +1,83 @@
+"""Lógica da API, separada do HTTP para poder ser testada diretamente.
+
+Cada função recebe/devolve dicionários simples (JSON). O desenho sai pronto (x, y),
+assim o navegador só pinta: toda a estrutura continua vindo da análise estática.
+"""
+from pathlib import Path
+
+from nucleo.analise.chamadas import grafo_do_codigo
+from nucleo.analise.fluxo import fluxo_do_codigo
+from nucleo.analise.modulos import arquivos_py, modulos_do_projeto
+from nucleo.modelo import DESCONHECIDO, DINAMICA
+from nucleo.saida.layout import posicoes
+
+
+class ForaDoProjeto(ValueError):
+    pass
+
+
+class Projeto:
+    def __init__(self, raiz):
+        self.raiz = Path(raiz).resolve()
+
+    def _caminho(self, rel):
+        p = (self.raiz / rel).resolve()
+        if self.raiz not in p.parents and p != self.raiz:      # bloqueia ../../ para fora da pasta
+            raise ForaDoProjeto(rel)
+        return p
+
+    def listar(self):
+        return {"raiz": self.raiz.name, "arquivos": list(arquivos_py(self.raiz))}
+
+    def ler(self, rel):
+        return self._caminho(rel).read_text(encoding="utf-8", errors="replace")
+
+    def salvar(self, rel, texto):
+        p = self._caminho(rel)
+        if p.suffix != ".py":
+            raise ForaDoProjeto("só arquivos .py")
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text(texto, encoding="utf-8")
+        return {"ok": True}
+
+    def analisar(self, nivel, caminho=None, texto=None, funcao=None, buffers=None):
+        buffers = dict(buffers or {})
+        if caminho and texto is not None:
+            buffers[caminho] = texto
+        try:
+            if nivel == "modulos":
+                g = modulos_do_projeto(self.raiz, buffers)
+                arestas = [(a.origem, a.destino, a.tipo, a.detalhe) for a in g.arestas]
+                return _desenho(g.nos, arestas, erros=g.erros,
+                                extra={"externos": {k: sorted(v) for k, v in g.externos.items()}})
+            if texto is None:
+                texto = self.ler(caminho)
+            if nivel == "chamadas":
+                nos, ars = grafo_do_codigo(texto)
+                return _desenho(nos, [(a.origem, a.destino, a.tipo, a.detalhe) for a in ars])
+            if nivel == "fluxo":
+                g = fluxo_do_codigo(texto, funcao or None)
+                rot = {i: f"{i}: {n.texto}" for i, n in g.nos.items()}
+                return _desenho(set(rot.values()), [(rot[o], rot[d], "fluxo", r) for o, d, r in g.arestas],
+                                formas={rot[i]: n.forma for i, n in g.nos.items()})
+        except SyntaxError as e:          # enquanto a pessoa digita, o código fica inválido: normal
+            return {"nos": [], "arestas": [], "erros": {caminho or "?": f"linha {e.lineno}: {e.msg}"}}
+        except ValueError as e:
+            return {"nos": [], "arestas": [], "erros": {caminho or "?": str(e)}}
+        raise ValueError(f"nível desconhecido: {nivel}")
+
+
+def _desenho(nos, arestas, erros=None, extra=None, formas=None):
+    nos = set(nos)
+    for i, (o, d, tipo, det) in enumerate(list(arestas)):
+        if tipo == DINAMICA:                              # cada "?" é um nó próprio: nunca fundimos destinos
+            novo = f"?{i}"
+            nos.add(novo)
+            arestas[i] = (o, novo, tipo, det)
+    pos = posicoes(sorted(nos), [(o, d) for o, d, _, _ in arestas])
+    r = {"nos": [{"id": n, "rotulo": DESCONHECIDO if n.startswith("?") and n[1:].isdigit() else n,
+                  "x": pos[n][0], "y": pos[n][1], "forma": (formas or {}).get(n, "")} for n in sorted(nos)],
+         "arestas": [{"origem": o, "destino": d, "tipo": t, "detalhe": det} for o, d, t, det in sorted(arestas)],
+         "erros": erros or {}}
+    r.update(extra or {})
+    return r

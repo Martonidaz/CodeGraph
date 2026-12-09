@@ -131,7 +131,12 @@ def analisar_arquivo(caminho: str) -> set[Aresta]:
 def grafo_do_arquivo(caminho: str) -> tuple[set[str], set[Aresta]]:
     """Retorna o grafo completo G = (V, E): nós (inclusive isolados) e arestas."""
     with open(caminho, encoding="utf-8") as arq:
-        arvore = ast.parse(arq.read())
+        return grafo_do_codigo(arq.read())
+
+
+def grafo_do_codigo(codigo: str) -> tuple[set[str], set[Aresta]]:
+    """Mesmo que grafo_do_arquivo, mas a partir do texto (ex.: o editor, sem salvar)."""
+    arvore = ast.parse(codigo)
     defs = coletar(arvore)
     analisador = AnalisadorDeChamadas(defs)
     analisador.visit(arvore)

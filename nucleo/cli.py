@@ -15,6 +15,16 @@ NIVEIS = ["modulos", "chamadas", "fluxo", "tokens", "ast", "bytecode"]
 
 
 def main(argv=None) -> int:
+    argv = sys.argv[1:] if argv is None else argv
+    if argv and argv[0] == "abrir":            # modo IDE: codegraph abrir [pasta]
+        from nucleo.app.servidor import abrir
+        a = argparse.ArgumentParser(prog="codegraph abrir", description="Abre a pasta no editor com visões ao vivo.")
+        a.add_argument("pasta", nargs="?", default=".")
+        a.add_argument("--porta", type=int, default=8765)
+        a.add_argument("--sem-navegador", action="store_true")
+        x = a.parse_args(argv[1:])
+        abrir(x.pasta, x.porta, not x.sem_navegador)
+        return 0
     p = argparse.ArgumentParser(prog="codegraph",
                                 description="Gera diagramas a partir de código Python.")
     p.add_argument("alvo", help="arquivo .py")

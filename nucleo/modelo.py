@@ -9,6 +9,7 @@ from typing import NamedTuple
 CHAMA = "chama"            # chamada direta resolvida estaticamente
 REFERENCIA = "referencia"  # nome usado, mas não chamado ali
 DINAMICA = "dinamica"      # chamada que só se resolve em execução
+IMPORTA = "importa"        # nível módulos: um módulo do projeto importa outro
 
 DESCONHECIDO = "?"         # destino de uma aresta dinâmica
 

@@ -129,7 +129,11 @@ def fluxo_do_arquivo(caminho: str, funcao: str | None = None) -> GrafoFluxo:
     """Sem `funcao`: fluxo do código no nível do módulo. Com ela: da função
     (aceita "nome" ou "Classe.metodo")."""
     with open(caminho, encoding="utf-8") as arq:
-        arvore = ast.parse(arq.read())
+        return fluxo_do_codigo(arq.read(), funcao)
+
+
+def fluxo_do_codigo(codigo: str, funcao: str | None = None) -> GrafoFluxo:
+    arvore = ast.parse(codigo)
     if funcao is None:
         return ConstrutorDeFluxo().construir(arvore.body)
     alvo = _achar_funcao(arvore, funcao)
