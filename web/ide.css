@@ -136,3 +136,18 @@ body{font-family:"Segoe UI Variable","Segoe UI",Inter,system-ui,-apple-system,sa
 ::-webkit-scrollbar{width:10px;height:10px}::-webkit-scrollbar-thumb{background:#2a3242;border-radius:10px;border:2px solid transparent;background-clip:padding-box}
 .editor-caixa{width:34%}
 @media (max-width:1750px){#projeto-nome{display:none}}
+
+/* ===== telas de transição (uma por visão) ===== */
+.intro{position:fixed;inset:0;z-index:50;display:flex;align-items:center;justify-content:center;background:#0a0d12e6;backdrop-filter:blur(8px);animation:aparecer .25s ease-out}
+.intro-cartao{width:min(560px,92vw);background:var(--p);border:1px solid var(--ln);border-radius:16px;padding:32px 36px;box-shadow:0 20px 60px #000a;animation:subir .3s ease-out}
+.intro-icone{width:52px;height:52px;border-radius:14px;display:flex;align-items:center;justify-content:center;font-size:26px;background:linear-gradient(135deg,#1b2c47,#2a2050);margin-bottom:14px}
+.intro-passo{color:var(--mut);font-size:12px;letter-spacing:1px;text-transform:uppercase}
+.intro h1{margin:4px 0 10px;font-size:24px}
+.intro-texto{color:#c3ccd9;margin:0 0 14px;line-height:1.6}
+.intro-lista{margin:0 0 22px;padding-left:20px;color:#c3ccd9;line-height:1.8}
+.intro-lista b{color:var(--tx)}
+.intro-acoes{display:flex;align-items:center;justify-content:space-between}
+.intro-nao{color:var(--mut);font-size:13px;display:flex;gap:6px;align-items:center}
+.primario{background:var(--code);color:#0b1220;border:0;font-weight:600;padding:8px 20px}
+@keyframes aparecer{from{opacity:0}}@keyframes subir{from{opacity:0;transform:translateY(12px)}}
+@media (prefers-reduced-motion: reduce){.intro,.intro-cartao{animation:none}}

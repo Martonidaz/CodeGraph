@@ -88,7 +88,7 @@ def test_paineis_recolhem_e_expandem(pg):
     pg.click('.dobra[data-alvo="editor"]')
     pg.reload(); pg.wait_for_selector("#grafo .no")
     assert "recolhido" in pg.get_attribute('[data-painel="editor"]', "class"), "estado deve persistir"
-    pg.evaluate("localStorage.clear()")
+    pg.evaluate("localStorage.setItem('cg.paineis', '{}')")
 
 
 def test_ocultar_no_pelo_olho(pg):
@@ -120,6 +120,19 @@ def test_visoes_planejadas_avisam(pg):
     assert not pg.is_visible("#fisica") and not pg.is_visible("#em-breve")
 
 
+def test_primeira_vez_mostra_intro_e_interface_enxuta(pg):
+    pg.evaluate("localStorage.clear()"); pg.reload()
+    assert pg.is_visible("#intro") and "mapa" in pg.text_content("#intro-titulo")
+    assert "recolhido" in pg.get_attribute('[data-painel="inspetor"]', "class")
+    pg.check("#intro-nao-mostrar"); pg.click("#intro-comecar")
+    assert not pg.is_visible("#intro")
+    pg.wait_for_selector('#grafo .no[data-id="loja.estoque"]')
+    pg.click('#grafo .no[data-id="loja.estoque"]')
+    assert "recolhido" not in pg.get_attribute('[data-painel="inspetor"]', "class"), "selecionar abre o inspetor"
+    pg.reload()
+    assert not pg.is_visible("#intro"), "não mostrar de novo"
+
+
 def test_tela_cheia(pg):
     pg.wait_for_selector("#grafo .no")
     pg.click("#tela-cheia")
@@ -147,7 +160,7 @@ def main():
             pg = nav.new_page(viewport={"width": 1600, "height": 900})
             erros = []
             pg.on("pageerror", lambda e: erros.append(str(e)))
-            pg.goto(f"http://127.0.0.1:{srv.server_address[1]}/"); pg.evaluate("localStorage.clear()"); pg.reload()
+            pg.goto(f"http://127.0.0.1:{srv.server_address[1]}/"); pg.evaluate("localStorage.clear(); localStorage.setItem('cg.intros', JSON.stringify(['fluxograma','fisica','qualidade'])); localStorage.setItem('cg.paineis', '{}')"); pg.reload()
             try:
                 fn(pg, pasta) if "pasta" in fn.__code__.co_varnames[:fn.__code__.co_argcount] else fn(pg)
                 assert not erros, erros

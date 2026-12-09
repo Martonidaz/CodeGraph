@@ -60,7 +60,7 @@ for (const [id, rot, fase] of VISOES) {
   b.onclick = () => trocarVisao(id); $("#visoes").appendChild(b);
 }
 function trocarVisao(id) {
-  est.visao = id;
+  est.visao = id; mostrarIntro(id);
   $$("[data-visao]").forEach(b => b.setAttribute("aria-selected", b.dataset.visao === id));
   const [, rot, fase] = VISOES.find(v => v[0] === id);
   $("#fisica").hidden = id !== "fisica";
@@ -71,6 +71,35 @@ function trocarVisao(id) {
   if (fase) eb.innerHTML = `<b>${rot}</b><span>Esta visão está planejada para a fase ${fase} do roadmap (docs/ROADMAP.md).</span><span>As maquetes mostram como ela vai ficar.</span>`;
   $("#granularidade").style.visibility = id === "fluxograma" ? "visible" : "hidden";
 }
+
+// ---------- telas de transição: cada visão se apresenta antes de mostrar tudo ----------
+const INTROS = {
+  fluxograma: ["◇", "O mapa do seu código", "Comece pelo todo e aproxime aos poucos. Cada seta existe de verdade no código: nada é adivinhado.",
+    ["<b>Projeto</b>: quais arquivos usam quais (imports).", "<b>Arquivo</b>: quais funções chamam quais.", "<b>Função</b>: o caminho passo a passo, com cada decisão (if) e repetição (for/while)."]],
+  fisica: ["⚙", "O que o computador faz", "A mesma linha de código vista em camadas, do texto até os bits. Avance passo a passo, como num vídeo.",
+    ["<b>Texto → tokens → árvore</b>: como o Python lê o código.", "<b>Bytecode e memória</b>: o que roda e onde os valores moram (endereços).", "<b>CPU didática</b>: registradores, portas lógicas e tensão."]],
+};
+const PLANEJADA = (rot, fase) => ["◌", rot, `Esta visão chega na fase ${fase} do roadmap. Por enquanto, veja as maquetes em docs/.`, []];
+function mostrarIntro(id) {
+  const vistos = JSON.parse(localStorage.getItem("cg.intros") || "[]");
+  if (vistos.includes(id)) return;
+  const [, rot, fase] = VISOES.find(v => v[0] === id);
+  const [icone, titulo, texto, lista] = INTROS[id] || PLANEJADA(rot, fase);
+  $("#intro-icone").textContent = icone;
+  $("#intro-passo").textContent = `visão ${VISOES.findIndex(v => v[0] === id) + 1} de ${VISOES.length} · ${rot}`;
+  $("#intro-titulo").textContent = titulo; $("#intro-texto").textContent = texto;
+  $("#intro-lista").innerHTML = lista.map(l => `<li>${l}</li>`).join("");
+  $("#intro-nao-mostrar").checked = false;
+  $("#intro").hidden = false; $("#intro-comecar").focus();
+  $("#intro-comecar").onclick = () => {
+    $("#intro").hidden = true;
+    if ($("#intro-nao-mostrar").checked) localStorage.setItem("cg.intros", JSON.stringify([...vistos, id]));
+  };
+}
+document.addEventListener("keydown", e => { if (e.key === "Escape" && !$("#intro").hidden) $("#intro-comecar").click(); });
+
+// primeira vez: interface enxuta (só hierarquia e viewport); o resto aparece quando a pessoa pedir
+if (!localStorage.getItem("cg.paineis")) est.paineis = { editor: true, inspetor: true, timeline: true };
 
 // ---------- granularidade: Projeto (módulos) · Arquivo (chamadas) · Função (fluxo) ----------
 function trocarNivel(nivel, funcao = est.funcao) {
@@ -299,7 +328,11 @@ document.addEventListener("fullscreenchange", () => { $("#tela-cheia").textConte
 $("#ver-externos").onchange = desenhar;
 
 // ---------- inspetor: O quê / Por quê / Como (gerado a partir das arestas, sem IA) ----------
-function selecionar(id) { est.sel = id; desenhar(); inspecionar(); }
+function selecionar(id) {
+  est.sel = id;
+  if (id && est.paineis.inspetor && !est.inspetorAberto) { est.inspetorAberto = true; est.paineis.inspetor = false; aplicarPaineis(); }
+  desenhar(); inspecionar();
+}
 function inspecionar() {
   const id = est.sel, r = est.grafo;
   const lig = $("#ligacoes"); lig.innerHTML = "";
