@@ -26,19 +26,19 @@ Regras que valem para todas as fases:
 - [ ] Sessão de teste manual sua + lista de ajustes
 - [ ] Aplicar os ajustes e repetir
 
-## Fase 2 · CPU didática CD-8 (MVP, próxima)
-- [ ] Especificação: 8 bits, complemento de 2, R0–R3, PC, flags Z/N, 256 B de memória, instrução de 16 bits
-- [ ] Portas lógicas (AND, OR, NOT, XOR) → meio somador → somador completo → somador de 8 bits
-- [ ] ULA a partir das portas + teste exaustivo dos 65.536 casos
-- [ ] Registradores, memória, ciclo busca → decodifica → executa
-- [ ] Montador (assembly → binário) com testes
-- [ ] Simulador passo a passo, que gera um trace
-- [ ] Compilador de um subconjunto de Python (int, + −, if, while, print) → CD-8
-- [ ] Hello world e exemplos/listas.py rodando na CD-8
+## Fase 2 · CPU didática CD-8 (MVP)
+- [x] Especificação: 8 bits, complemento de 2, R0–R3, PC, flags Z/N, 256 B de memória, instrução de 16 bits
+- [x] Portas lógicas (AND, OR, NOT, XOR) → meio somador → somador completo → somador de 8 bits
+- [x] ULA a partir das portas + teste exaustivo dos 65.536 casos
+- [x] Registradores, memória, ciclo busca → decodifica → executa
+- [x] Montador (assembly → binário) com testes
+- [x] Simulador passo a passo, que gera um trace
+- [x] Compilador de um subconjunto de Python (int, + −, if, while, print) → CD-8
+- [x] Hello world e exemplos/listas.py rodando na CD-8
 - [ ] Camada de tensão: bits → níveis alto/baixo (rotulado como "modelo didático")
 - [ ] Doc: explicação linha a linha da CPU
 
-## Fase 3 · Visão Física com trace real (MVP)
+## Fase 3 · Visão Física com trace real (MVP, PRIORIDADE: qualquer arquivo .py do usuário)
 - [ ] `sys.settrace` + tokens + AST + bytecode + endereços via `id()` → trace.json
 - [ ] Visualizador lê o trace.json (substitui o exemplo escrito à mão)
 - [ ] Trilhas: código → tokens → AST → bytecode → memória → CD-8 → portas → tensão
@@ -105,3 +105,9 @@ Regras que valem para todas as fases:
   - [ ] Envio sem servidor próprio: abre uma issue pré-preenchida no GitHub (ou um formulário) com versão e visão atual
   - [ ] Nada de código do usuário é enviado sem consentimento explícito
 - [ ] Página de download com um guia de primeiros passos
+
+## Fase 15 · Outras linguagens
+- [ ] Interface de "adaptador de linguagem" que devolve o mesmo modelo de arestas
+- [ ] Estrutura via tree-sitter (dependência opcional): JavaScript/TypeScript, Java, C/C++, Go…
+- [ ] Execução real por linguagem: Node inspector (JS), JDI (Java), gdb/lldb (C/C++)
+- [ ] Mesmo teste de aceitação (conjunto exato de arestas) para cada linguagem
