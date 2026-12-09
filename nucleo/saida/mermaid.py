@@ -1,0 +1,57 @@
+"""Converte um conjunto de arestas em texto Mermaid (flowchart).
+
+Estilos:  chama  -->   (sólida)
+          referencia  -.->  (tracejada)
+          dinamica  --"⚠️ expr"-->  nó (("?")) próprio para cada uma
+"""
+import re
+
+from nucleo.modelo import Aresta, CHAMA, REFERENCIA, DINAMICA
+
+
+def _id(nome: str) -> str:
+    """Mermaid só aceita ids simples: troca tudo que não é letra/dígito por _."""
+    return "n_" + re.sub(r"\W", "_", nome)
+
+
+def _rotulo(texto: str) -> str:
+    return texto.replace('"', "#quot;")
+
+
+def chamadas_para_mermaid(arestas: set[Aresta]) -> str:
+    linhas = ["flowchart LR"]
+    nos = {a.origem for a in arestas} | {a.destino for a in arestas if a.tipo != DINAMICA}
+
+    # Agrupamento: métodos "Classe.m" ficam num subgraph da classe.
+    grupos: dict[str, list[str]] = {}
+    soltos = []
+    for n in sorted(nos):
+        if "." in n:
+            grupos.setdefault(n.split(".")[0], []).append(n)
+        else:
+            soltos.append(n)
+    for n in soltos:
+        linhas.append(f'    {_id(n)}["{_rotulo(n)}"]')
+    for classe, membros in sorted(grupos.items()):
+        linhas.append(f'    subgraph sg_{classe}["classe {classe}"]')
+        for m in membros:
+            linhas.append(f'        {_id(m)}["{_rotulo(m.split(".", 1)[1])}"]')
+        linhas.append("    end")
+
+    # Ordenar torna a saída determinística (mesma entrada -> mesmo texto).
+    for i, a in enumerate(sorted(arestas), start=1):
+        o = _id(a.origem)
+        if a.tipo == CHAMA:
+            linhas.append(f"    {o} --> {_id(a.destino)}")
+        elif a.tipo == REFERENCIA:
+            linhas.append(f"    {o} -.-> {_id(a.destino)}")
+        else:
+            d = f"din{i}"
+            linhas.append(f'    {d}(("?")):::dinamica')
+            linhas.append(f'    {o} -- "⚠️ {_rotulo(a.detalhe)}" --> {d}')
+    linhas.append("    classDef dinamica fill:#fff3cd,stroke:#d39e00")
+    return "\n".join(linhas)
+
+
+def em_markdown(titulo: str, mermaid: str) -> str:
+    return f"# {titulo}\n\n```mermaid\n{mermaid}\n```\n"

@@ -1,7 +1,5 @@
-"""Ponto de entrada da CLI (implementado no passo 2).
+"""Ponto de entrada:  python codegraph.py <arquivo> --nivel chamadas"""
+from nucleo.cli import main
 
-Uso planejado:
-  python codegraph.py <arquivo_ou_pasta> --nivel {modulos|chamadas|fluxo} [--funcao nome]
-"""
 if __name__ == "__main__":
-    raise SystemExit("Ainda não implementado (passo 2).")
+    raise SystemExit(main())
