@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>code_graph · visualizador</title>
+<link rel="stylesheet" href="estilo.css">
+</head>
+<body>
+<header class="topo">
+  <div class="logo">code<b>_graph</b></div>
+  <div class="segmentado" role="tablist" aria-label="Visão">
+    <button role="tab" id="aba-fluxograma" aria-selected="false" data-visao="fluxograma">◇ Fluxograma</button>
+    <button role="tab" id="aba-fisica" aria-selected="true" data-visao="fisica">⚙ Física</button>
+  </div>
+  <span class="arquivo" id="arquivo"></span>
+  <span class="aviso-exemplo" id="aviso-exemplo" hidden>dados de exemplo</span>
+  <div class="espaco"></div>
+  <span class="rotulo" id="rotulo-gran">Passo:</span>
+  <div class="segmentado" role="radiogroup" aria-labelledby="rotulo-gran" id="granularidade">
+    <button role="radio" aria-checked="false" data-gran="linha">linha</button>
+    <button role="radio" aria-checked="true" data-gran="instrucao">instrução</button>
+  </div>
+  <button class="botao" id="tema" aria-label="Alternar tema claro/escuro">☀/☾</button>
+  <button class="botao" id="ajuda" aria-label="Atalhos de teclado" aria-expanded="false">?</button>
+</header>
+
+<div id="painel-ajuda" class="ajuda" hidden role="dialog" aria-label="Atalhos de teclado">
+  <b>Atalhos</b>
+  <div><kbd>Espaço</kbd> tocar/pausar</div>
+  <div><kbd>←</kbd> <kbd>→</kbd> voltar/avançar um passo</div>
+  <div><kbd>Home</kbd> <kbd>End</kbd> início/fim</div>
+  <div><kbd>L</kbd> passo por linha · <kbd>I</kbd> passo por instrução</div>
+</div>
+
+<main id="visao-fisica" class="principal">
+  <aside class="painel" aria-label="Hierarquia da cena">
+    <h2>Níveis visíveis</h2>
+    <ul class="niveis" id="niveis">
+      <li><label><input type="checkbox" data-nivel="codigo" checked> <i style="background:var(--code)"></i> código</label></li>
+      <li><label><input type="checkbox" data-nivel="bytecode" checked> <i style="background:var(--bc)"></i> bytecode</label></li>
+      <li><label><input type="checkbox" data-nivel="pilha" checked> <i style="background:var(--bc)"></i> pilha de avaliação</label></li>
+      <li><label><input type="checkbox" data-nivel="memoria" checked> <i style="background:var(--mem)"></i> memória (frames e heap)</label></li>
+      <li><label><input type="checkbox" data-nivel="saida" checked> <i style="background:var(--gate)"></i> SO / saída</label></li>
+    </ul>
+    <h2>Código</h2>
+    <ol class="codigo mono" id="codigo" aria-label="Código-fonte"></ol>
+    <h2>Bytecode da linha</h2>
+    <ol class="bytecode mono" id="bytecode" data-nivel-bloco="bytecode"></ol>
+  </aside>
+
+  <section class="palco" aria-label="Memória do processo">
+    <div class="grade"></div>
+    <div class="selo">● memória do processo · endereços virtuais</div>
+    <svg id="palco" role="img" aria-label="Diagrama de memória"></svg>
+    <div class="terminal mono" id="terminal" data-nivel-bloco="saida" aria-live="polite"><span class="prompt">$ python listas.py</span><div id="saida"></div></div>
+  </section>
+
+  <aside class="painel" aria-label="Inspetor">
+    <h2>Inspetor · <span id="contador"></span></h2>
+    <div class="cartao oqpc" aria-live="polite">
+      <p><b class="c-code">O quê</b> <span id="oque"></span></p>
+      <p><b class="c-bc">Por quê</b> <span id="porque"></span></p>
+      <p><b class="c-mem">Como</b> <span id="como"></span></p>
+    </div>
+    <h2>Ponteiros</h2>
+    <div class="cartao mono" id="ponteiros"></div>
+    <p class="nota">ⓘ Endereços <b>virtuais</b> do processo (no CPython, <span class="mono">id(obj)</span> é o endereço do objeto). O SO os traduz para a RAM física por paginação, e o programa não vê essa tradução.</p>
+  </aside>
+</main>
+
+<main id="visao-fluxograma" class="principal-fluxo" hidden>
+  <div class="vazio">
+    <h2>Visão Fluxograma</h2>
+    <p>Os níveis <b>módulos · chamadas · fluxo</b> entram neste visualizador no próximo passo. Por enquanto, use <span class="mono">python codegraph.py arquivo.py --nivel chamadas</span>.</p>
+  </div>
+</main>
+
+<footer class="tempo" id="tempo" aria-label="Linha do tempo">
+  <div class="controles">
+    <button class="botao" id="inicio" aria-label="Ir para o início">⏮</button>
+    <button class="botao" id="anterior" aria-label="Passo anterior">◀ <span class="gran-nome">instrução</span></button>
+    <button class="tocar" id="tocar" aria-label="Tocar" aria-pressed="false">▶</button>
+    <button class="botao" id="proximo" aria-label="Próximo passo"><span class="gran-nome">instrução</span> ▶</button>
+    <button class="botao" id="fim" aria-label="Ir para o fim">⏭</button>
+    <div class="segmentado" role="radiogroup" aria-label="Velocidade" id="velocidade">
+      <button role="radio" aria-checked="false" data-vel="0.25">0.25x</button>
+      <button role="radio" aria-checked="true" data-vel="1">1x</button>
+      <button role="radio" aria-checked="false" data-vel="4">4x</button>
+    </div>
+    <div class="espaco"></div>
+    <span class="dica">arraste a agulha como num vídeo · <kbd>?</kbd> atalhos</span>
+  </div>
+  <div class="faixas" id="faixas"></div>
+  <input type="range" id="agulha" min="0" value="0" step="1" aria-label="Posição na linha do tempo">
+</footer>
+
+<script src="exemplo_trace.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
