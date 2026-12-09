@@ -9,8 +9,8 @@
   const $ = (s) => document.querySelector(s);
   const est = window.__codegraph;
   const CAMADAS = [            // [nível, rótulo], na ordem em que se "desce" no computador
-    ["codigo", "Código"], ["saida", "Saída (SO)"], ["bytecode", "Bytecode"],
-    ["pilha", "Pilha de avaliação"], ["memoria", "Memória"]].filter(([n]) => !(window.TRACE.pilha_real === false && n === "pilha"));
+    ["codigo", "Código"], ["tokens", "Tokens"], ["ast", "Árvore (AST)"], ["bytecode", "Bytecode"],
+    ["pilha", "Pilha de avaliação"], ["memoria", "Memória"], ["cd8", "CPU CD-8"], ["saida", "Saída (SO)"]].filter(([n]) => !(window.TRACE.pilha_real === false && n === "pilha"));
   // trace real: selo com o que foi gravado e camadas que não existem nele
   const T = window.TRACE;
   if (T.real) {
@@ -31,7 +31,7 @@
   window.__fisicaModos = modos;
 
   // liga só os níveis pedidos, usando as caixas existentes (o app.js redesenha no "change")
-  function mostrar(niveis) {
+  let mostrar = function (niveis) {
     document.querySelectorAll("#niveis input").forEach((cx) => {
       const quer = niveis.includes(cx.dataset.nivel);
       if (cx.checked !== quer) { cx.checked = quer; cx.dispatchEvent(new Event("change", { bubbles: true })); }
@@ -40,6 +40,19 @@
     est.ocultos[niveis.includes("codigo") ? "delete" : "add"]("codigo");
     document.querySelectorAll('[data-nivel-bloco="codigo"]').forEach((b) => (b.hidden = !niveis.includes("codigo")));
   }
+
+  // camadas novas começam escondidas (o app.js só conhece as que tinham caixa marcada)
+  ;["tokens", "ast", "cd8"].forEach((n) => est.ocultos.add(n));
+  const _mostrar = mostrar;
+  mostrar = function (niveis) {
+    _mostrar(niveis);
+    ["tokens", "ast", "cd8"].forEach((n) => {
+      est.ocultos[niveis.includes(n) ? "delete" : "add"](n);
+      document.querySelectorAll(`[data-nivel-bloco="${n}"]`).forEach((b) => (b.hidden = !niveis.includes(n)));
+    });
+  };
+  document.querySelectorAll('#niveis input[data-nivel="tokens"],#niveis input[data-nivel="ast"],#niveis input[data-nivel="cd8"]').forEach((cx) =>
+    cx.addEventListener("change", () => document.querySelectorAll(`[data-nivel-bloco="${cx.dataset.nivel}"]`).forEach((b) => (b.hidden = !cx.checked))));
 
   function destacar(nivel) {
     document.querySelectorAll(`[data-nivel-bloco="${nivel}"]`).forEach((b) => {
@@ -84,7 +97,7 @@
   });
 
   // ----- progressivo -----
-  const ORDEM_PROG = ["bytecode", "pilha", "memoria"].filter((n) => !(semPilha && n === "pilha"));
+  const ORDEM_PROG = ["tokens", "ast", "bytecode", "pilha", "memoria", "cd8"].filter((n) => !(semPilha && n === "pilha"));
   function atualizarProgressivo() {
     const prox = ORDEM_PROG.find((n) => !modos.reveladas.includes(n));
     $("#prog-mais").disabled = !prox;
@@ -171,4 +184,43 @@
   mini.addEventListener("input", () => est.irPara(+mini.value));
   new MutationObserver(sinc).observe($("#contador"), { childList: true, characterData: true, subtree: true });
   sinc(); aplicar();
+})();
+
+// ----- camadas tokens, AST e CPU CD-8 da linha atual -----
+(function () {
+  const $ = (s) => document.querySelector(s);
+  const est = window.__codegraph, T = window.TRACE;
+  const esc = (t) => String(t).replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]));
+  const bin8 = (v) => (v & 255).toString(2).padStart(8, "0");
+  let cpuIdx = {};                                  // linha → passos da CD-8 daquela linha
+  if (T.cd8 && T.cd8.suportado) T.cd8.passos.forEach((p, i) => (cpuIdx[p.linha] ??= []).push(i));
+
+  function desenhar() {
+    const p = est.passos[est.i]; if (!p) return;
+    const L = String(p.linha);
+    const toks = (T.tokens_por_linha || {})[L];
+    $("#tokens").innerHTML = toks ? toks.map(([t, x]) => `<span class="t-${t}">${esc(x)}<small>${t}</small></span>`).join("")
+      : '<span>disponível no trace real</span>';
+    const arv = (T.ast_por_linha || {})[L];
+    $("#ast").textContent = arv ? arv.join("\n") : "disponível no trace real";
+    const box = $("#cd8");
+    if (!T.cd8) { box.innerHTML = "<h4>CPU DIDÁTICA CD-8</h4>disponível no trace real"; return; }
+    if (!T.cd8.suportado) {
+      box.innerHTML = `<h4>CPU DIDÁTICA CD-8</h4>Este programa não cabe na CD-8 (8 bits, só inteiros, + e −, if/while, print).<div class="nota-cd8">${esc(T.cd8.motivo)}</div>`;
+      return;
+    }
+    const idx = cpuIdx[p.linha] || [];
+    // dentro da linha, avança junto com o passo do Python (proporcional), sem nunca inventar valores
+    const doMesmo = est.passos.map((q, i) => [q, i]).filter(([q]) => q.linha === p.linha);
+    const pos = doMesmo.findIndex(([, i]) => i === est.i);
+    const k = idx.length ? idx[Math.min(idx.length - 1, Math.floor((pos / Math.max(1, doMesmo.length)) * idx.length))] : null;
+    if (k == null) { box.innerHTML = "<h4>CPU DIDÁTICA CD-8</h4>esta linha não gera instruções na CD-8"; return; }
+    const c = T.cd8.passos[k];
+    box.innerHTML = `<h4>CPU DIDÁTICA CD-8 · linha ${p.linha} · instrução ${idx.indexOf(k) + 1} de ${idx.length}</h4>
+      <div class="regs">${c.reg.map((v, r) => `<div class="reg"><b>R${r}</b>${v > 127 ? v - 256 : v}<span class="bits">${bin8(v)}</span></div>`).join("")}</div>
+      <div>PC <b>${c.pc}</b> · <span class="instr">${esc(c.instrucao)}</span> · Z=${c.z} N=${c.n}</div>
+      <div class="nota-cd8">modelo didático: o seu código compilado para uma CPU de 8 bits feita de portas lógicas (não é a sua CPU real)</div>`;
+  }
+  new MutationObserver(desenhar).observe($("#contador"), { childList: true, characterData: true, subtree: true });
+  desenhar();
 })();

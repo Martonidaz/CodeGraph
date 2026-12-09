@@ -146,6 +146,23 @@ def test_modo_progressivo(pg):
     assert pg.locator("#grafo .no").count() == total
 
 
+def test_fisica_tokens_ast_cd8(pg, pasta):
+    (pasta / "conta.py").write_text("a = 2\nb = a + 3\nprint(b)\n", encoding="utf-8")
+    pg.reload(); pg.wait_for_selector("#arvore li")
+    pg.evaluate("abrir('conta.py')"); pg.wait_for_timeout(300)
+    pg.click('[data-visao="fisica"]')
+    q = pg.frame_locator("#fisica"); q.locator("#aviso-real").wait_for()
+    q.locator('#modos [data-modo="progressivo"]').click()
+    q.locator("#prog-mais").click()                                  # tokens
+    assert q.locator("#tokens span").count() >= 3
+    q.locator("#prog-mais").click()                                  # AST
+    assert "Assign" in q.locator("#ast").text_content()
+    for _ in range(3):
+        q.locator("#prog-mais").click()                              # bytecode, memória, CD-8
+    q.locator("#cd8").wait_for()
+    assert "R0" in q.locator("#cd8").text_content()
+
+
 def test_tela_cheia(pg):
     pg.wait_for_selector("#grafo .no")
     pg.click("#tela-cheia")

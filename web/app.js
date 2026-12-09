@@ -233,6 +233,7 @@
 
   // ---------- montagem ----------
   $("#arquivo").textContent = "📂 " + T.arquivo;
+  { const p = document.getElementById("prompt-term"); if (p) p.textContent = "$ python " + T.arquivo; }
   $("#aviso-exemplo").hidden = !T.exemplo;
   T.codigo.forEach((linha, k) => {
     const li = document.createElement("li");

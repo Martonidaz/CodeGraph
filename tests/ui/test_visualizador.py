@@ -230,13 +230,16 @@ def test_modo_elevador_uma_camada_por_vez(pg, erros):
 
 def test_modo_progressivo_revela_uma_por_vez(pg, erros):
     pg.click('#modos [data-modo="progressivo"]')
-    assert visivel(pg, "codigo") and not visivel(pg, "bytecode") and not visivel(pg, "memoria")
+    assert visivel(pg, "codigo") and not visivel(pg, "tokens") and not visivel(pg, "memoria")
     pg.click("#prog-mais")
-    assert visivel(pg, "bytecode") and not visivel(pg, "memoria")
-    pg.click("#prog-mais"); pg.click("#prog-mais")
-    assert visivel(pg, "memoria") and pg.is_disabled("#prog-mais")
+    assert visivel(pg, "tokens") and not visivel(pg, "ast")
+    for _ in range(4):                                  # ast, bytecode, pilha, memória
+        pg.click("#prog-mais")
+    assert visivel(pg, "memoria") and not visivel(pg, "cd8")
+    pg.click("#prog-mais")
+    assert visivel(pg, "cd8") and pg.is_disabled("#prog-mais")
     pg.click("#prog-menos")
-    assert not visivel(pg, "memoria")
+    assert not visivel(pg, "cd8")
 
 
 def test_modo_mergulho_desce_na_linha(pg, erros):

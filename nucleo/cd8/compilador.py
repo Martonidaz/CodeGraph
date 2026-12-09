@@ -19,6 +19,7 @@ class NaoSuportado(ValueError):
 class _Gerador:
     def __init__(self):
         self.asm, self.textos, self.vars, self.n = [], [], {}, 0
+        self.origem = {}                      # índice em asm → linha do Python que o gerou
 
     def rotulo(self, base):
         self.n += 1
@@ -82,6 +83,12 @@ class _Gerador:
             self.comando(no)
 
     def comando(self, no):
+        inicio = len(self.asm)
+        self._comando(no)
+        for i in range(inicio, len(self.asm)):   # comandos internos (corpo do while) já marcaram as suas
+            self.origem.setdefault(i, no.lineno)
+
+    def _comando(self, no):
         if isinstance(no, ast.Assign) and len(no.targets) == 1 and isinstance(no.targets[0], ast.Name):
             self.expr(no.value)
             self.asm.append(f"STORE R0, {self.end(no.targets[0].id)}")
@@ -114,12 +121,23 @@ class _Gerador:
 
 
 def compilar(codigo):
+    return compilar_com_linhas(codigo)[0]
+
+
+def compilar_com_linhas(codigo):
+    """Devolve (assembly, linha_de_instrucao): linha_de_instrucao[k] = linha do Python que gerou
+    a k-ésima instrução (que fica no endereço 2·k da memória da CD-8)."""
     g = _Gerador()
     g.bloco(ast.parse(codigo).body)
-    linhas, pendentes = [], []
-    for item in g.asm + ["HALT"] + g.textos:   # rótulo sozinho cola na próxima instrução
+    linhas, pendentes, origem = [], [], []
+    itens = [(it, g.origem.get(i)) for i, it in enumerate(g.asm)] + [("HALT", None)] + [(t, None) for t in g.textos]
+    for item, lin in itens:                    # rótulo sozinho cola na próxima instrução
         if item.endswith(":"):
             pendentes.append(item)
         else:
             linhas.append(" ".join(pendentes + [item])); pendentes = []
-    return "\n".join(linhas + [" ".join(pendentes) + " HALT"] if pendentes else linhas)
+            if not item.lstrip().split(" ")[-2:-1] == [".str"] and ".str" not in item:
+                origem.append(lin)
+    if pendentes:
+        linhas.append(" ".join(pendentes) + " HALT"); origem.append(None)
+    return "\n".join(linhas), origem

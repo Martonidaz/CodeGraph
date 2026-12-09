@@ -15,6 +15,7 @@ Limites honestos:
 Uso (o app chama em um processo separado, para o código do usuário não afetar o servidor):
     python -m nucleo.execucao.rastreio <pasta_do_projeto> <nome_do_arquivo> < codigo.py  > trace.json
 """
+import ast
 import builtins
 import dis
 import io
@@ -178,8 +179,51 @@ def rastrear(codigo, nome="programa.py", raiz=None, max_passos=MAX_PASSOS):
             "objetos": objetos, "passos": passos, "cortado": cortado, "erro": erro, "max_passos": max_passos}
 
 
+def camadas_estaticas(codigo):
+    """Tokens, árvore (AST) e CD-8 de cada linha. Ficam fora do settrace: não dependem da execução."""
+    from nucleo.analise.tokens import tokens_do_codigo
+    from nucleo.analise.arvore import _rotulo, OMITIR
+    r = {"tokens_por_linha": {}, "ast_por_linha": {}}
+    try:
+        for t in tokens_do_codigo(codigo):
+            if t.tipo not in ("NEWLINE", "INDENT", "DEDENT", "ENDMARKER"):
+                r["tokens_por_linha"].setdefault(str(t.linha), []).append([t.tipo, t.texto])
+        arvore = ast.parse(codigo)
+    except (SyntaxError, Exception):
+        return r
+
+    def esboco(no, nivel, saida):                 # árvore em texto indentado, com limite de tamanho
+        if len(saida) >= 24:
+            return
+        saida.append("  " * nivel + _rotulo(no))
+        for campo, valor in ast.iter_fields(no):
+            for filho in (valor if isinstance(valor, list) else [valor]):
+                if isinstance(filho, ast.AST) and not isinstance(filho, OMITIR) and not isinstance(filho, ast.stmt):
+                    esboco(filho, nivel + 1, saida)
+
+    for no in ast.walk(arvore):
+        if isinstance(no, ast.stmt):
+            linhas = []
+            esboco(no, 0, linhas)
+            r["ast_por_linha"].setdefault(str(no.lineno), linhas)
+
+    from nucleo.cd8.compilador import NaoSuportado, compilar_com_linhas
+    from nucleo.cd8.cpu import CPU
+    from nucleo.cd8.montador import ErroDeMontagem, montar
+    try:
+        asm, origem = compilar_com_linhas(codigo)
+        cpu = CPU(montar(asm)).rodar(2000)
+        r["cd8"] = {"suportado": True, "asm": asm.splitlines(),
+                    "passos": [dict(p, linha=origem[p["pc"] // 2] if p["pc"] // 2 < len(origem) else None)
+                               for p in cpu.trace]}
+    except (NaoSuportado, ErroDeMontagem, RuntimeError, ValueError) as e:
+        r["cd8"] = {"suportado": False, "motivo": str(e)}
+    return r
+
+
 if __name__ == "__main__":
     raiz, nome = sys.argv[1], sys.argv[2]
     codigo = sys.stdin.read()
     resultado = rastrear(codigo, nome, raiz)
+    resultado.update(camadas_estaticas(codigo))
     sys.__stdout__.write(json.dumps(resultado, ensure_ascii=False))

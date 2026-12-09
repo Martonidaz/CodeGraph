@@ -36,5 +36,21 @@ class TestRastreio(unittest.TestCase):
                 self.assertTrue(all(a in t["objetos"] for a in itens))
 
 
+class TestCamadasEstaticas(unittest.TestCase):
+    def test_tokens_ast_e_cd8_por_linha(self):
+        from nucleo.execucao.rastreio import camadas_estaticas
+        r = camadas_estaticas("a = 2\nb = a + 3\nprint(b)\n")
+        self.assertEqual(r["tokens_por_linha"]["2"], [["NAME", "b"], ["OP", "="], ["NAME", "a"], ["OP", "+"], ["NUMBER", "3"]])
+        self.assertEqual(r["ast_por_linha"]["2"][0], "Assign")
+        self.assertTrue(r["cd8"]["suportado"])
+        self.assertEqual({p["linha"] for p in r["cd8"]["passos"]} - {None}, {1, 2, 3})
+        self.assertEqual(r["cd8"]["passos"][-1]["saida"], "5\n")
+
+    def test_cd8_recusa_com_motivo(self):
+        from nucleo.execucao.rastreio import camadas_estaticas
+        r = camadas_estaticas("a = [1, 2]\n")
+        self.assertFalse(r["cd8"]["suportado"]) ; self.assertIn("linha 1", r["cd8"]["motivo"])
+
+
 if __name__ == "__main__":
     unittest.main()

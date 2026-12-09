@@ -53,13 +53,20 @@
     <h2 id="titulo-niveis">Níveis visíveis</h2>
     <ul class="niveis" id="niveis">
       <li><label><input type="checkbox" data-nivel="codigo" checked> <i style="background:var(--code)"></i> código</label></li>
+      <li><label><input type="checkbox" data-nivel="tokens"> <i style="background:var(--mut)"></i> tokens</label></li>
+      <li><label><input type="checkbox" data-nivel="ast"> <i style="background:#a98bff"></i> árvore (AST)</label></li>
       <li><label><input type="checkbox" data-nivel="bytecode" checked> <i style="background:var(--bc)"></i> bytecode</label></li>
       <li><label><input type="checkbox" data-nivel="pilha" checked> <i style="background:var(--bc)"></i> pilha de avaliação</label></li>
       <li><label><input type="checkbox" data-nivel="memoria" checked> <i style="background:var(--mem)"></i> memória (frames e heap)</label></li>
+      <li><label><input type="checkbox" data-nivel="cd8"> <i style="background:var(--gate)"></i> CPU didática CD-8</label></li>
       <li><label><input type="checkbox" data-nivel="saida" checked> <i style="background:var(--gate)"></i> SO / saída</label></li>
     </ul>
     <h2 data-nivel-bloco="codigo">Código</h2>
     <ol class="codigo mono" id="codigo" aria-label="Código-fonte" data-nivel-bloco="codigo"></ol>
+    <h2 data-nivel-bloco="tokens">Tokens da linha</h2>
+    <div class="tokens mono" id="tokens" data-nivel-bloco="tokens"></div>
+    <h2 data-nivel-bloco="ast">Árvore (AST) da linha</h2>
+    <pre class="ast mono" id="ast" data-nivel-bloco="ast"></pre>
     <h2 data-nivel-bloco="bytecode">Bytecode da linha</h2>
     <ol class="bytecode mono" id="bytecode" data-nivel-bloco="bytecode"></ol>
   </aside>
@@ -68,8 +75,9 @@
     <div class="grade"></div>
     <div class="selo" data-nivel-bloco="memoria">● memória do processo · endereços virtuais</div>
     <div id="mergulho" class="mergulho" hidden aria-live="polite"></div>
+    <div id="cd8" class="cd8 mono" data-nivel-bloco="cd8" aria-label="CPU didática CD-8"></div>
     <svg id="palco" role="img" aria-label="Diagrama de memória"></svg>
-    <div class="terminal mono" id="terminal" data-nivel-bloco="saida" aria-live="polite"><span class="prompt">$ python listas.py</span><div id="saida"></div></div>
+    <div class="terminal mono" id="terminal" data-nivel-bloco="saida" aria-live="polite"><span class="prompt" id="prompt-term">$ python listas.py</span><div id="saida"></div></div>
   </section>
 
   <aside class="painel inspetor" aria-label="Inspetor" id="inspetor">

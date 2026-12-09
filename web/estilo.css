@@ -97,3 +97,16 @@ kbd{border:1px solid var(--ln);border-radius:4px;padding:0 5px;background:var(--
 .aviso-real{color:#6ccf7f;border:1px solid #6ccf7f;border-radius:12px;padding:1px 8px;font-size:12px}
 .aviso-real.atencao{color:var(--v);border-color:var(--v)}
 .niveis label.indisponivel{opacity:.5;cursor:not-allowed}
+
+/* camadas tokens, AST e CD-8 */
+.tokens{display:flex;flex-wrap:wrap;gap:4px;background:var(--p2);border:1px solid var(--ln);border-radius:8px;padding:6px}
+.tokens span{border:1px solid var(--ln);border-radius:5px;padding:1px 6px;font-size:12px;background:var(--p)}
+.tokens span small{color:var(--mut);margin-left:4px;font-size:10px}
+.tokens .t-NAME{border-color:var(--code)}.tokens .t-OP{border-color:var(--bc)}.tokens .t-NUMBER,.tokens .t-STRING{border-color:var(--mem)}
+.ast{margin:0;background:var(--p2);border:1px solid var(--ln);border-radius:8px;padding:6px 8px;font-size:12px;color:#c9b8ff;max-height:180px;overflow:auto;white-space:pre}
+.cd8{position:absolute;left:16px;bottom:16px;width:min(420px,48%);background:#120e14;border:1px solid var(--gate);border-radius:10px;padding:10px 12px;font-size:12px;z-index:2}
+.cd8 h4{margin:0 0 6px;color:var(--gate);font:600 12px Inter,Segoe UI,sans-serif;letter-spacing:.5px}
+.cd8 .regs{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;margin-bottom:6px}
+.cd8 .reg{background:var(--p2);border:1px solid var(--ln);border-radius:6px;padding:3px 6px}
+.cd8 .reg b{color:var(--gate);margin-right:4px}.cd8 .bits{color:var(--mut);font-size:10px;display:block}
+.cd8 .instr{color:var(--bc)}.cd8 .nota-cd8{color:var(--mut);font-size:11px;margin-top:4px;font-family:Inter,Segoe UI,sans-serif}
