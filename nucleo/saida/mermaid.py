@@ -19,9 +19,10 @@ def _rotulo(texto: str) -> str:
     return texto.replace('"', "#quot;").replace("<", "#lt;").replace(">", "#gt;")
 
 
-def chamadas_para_mermaid(arestas: set[Aresta]) -> str:
+def chamadas_para_mermaid(arestas: set[Aresta], nos_isolados: set[str] = frozenset()) -> str:
     linhas = ["flowchart LR"]
-    nos = {a.origem for a in arestas} | {a.destino for a in arestas if a.tipo != DINAMICA}
+    # Um nó sem arestas continua sendo nó de V: também aparece no diagrama.
+    nos = set(nos_isolados) | {a.origem for a in arestas} | {a.destino for a in arestas if a.tipo != DINAMICA}
 
     # Agrupamento: métodos "Classe.m" ficam num subgraph da classe.
     grupos: dict[str, list[str]] = {}
@@ -56,3 +57,24 @@ def chamadas_para_mermaid(arestas: set[Aresta]) -> str:
 
 def em_markdown(titulo: str, mermaid: str) -> str:
     return f"# {titulo}\n\n```mermaid\n{mermaid}\n```\n"
+
+
+# ---------------- nível fluxo ----------------
+_FORMAS = {  # forma do nó no Mermaid: abre, fecha
+    "inicio": ('(["', '"])'),         # estádio (pílula)
+    "fim": ('(["', '"])'),
+    "comando": ('["', '"]'),          # retângulo
+    "decisao": ('{"', '"}'),          # losango
+    "nao_expandido": ('[/"', '"/]'),  # paralelogramo: bloco não expandido
+}
+
+
+def fluxo_para_mermaid(grafo) -> str:
+    linhas = ["flowchart TD"]
+    for no in grafo.nos.values():
+        abre, fecha = _FORMAS[no.forma]
+        linhas.append(f"    f{no.id}{abre}{_rotulo(no.texto)}{fecha}")
+    for o, d, r in sorted(grafo.arestas):
+        seta = f'-- "{r}" -->' if r else "-->"
+        linhas.append(f"    f{o} {seta} f{d}")
+    return "\n".join(linhas)
