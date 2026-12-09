@@ -12,11 +12,11 @@ class ErroDeMontagem(ValueError):
 def _linhas(fonte):
     for n, linha in enumerate(fonte.splitlines(), 1):
         linha = linha.split(";")[0].strip()        # ';' inicia comentário
-        rotulo = None
-        m = re.match(r"([A-Za-z_]\w*):\s*(.*)", linha)
-        if m:
-            rotulo, linha = m.group(1), m.group(2).strip()
-        yield n, rotulo, linha
+        rotulos = []                               # uma linha pode ter vários rótulos: "a: b: HALT"
+        while (m := re.match(r"([A-Za-z_]\w*):\s*(.*)", linha)):
+            rotulos.append(m.group(1))
+            linha = m.group(2).strip()
+        yield n, rotulos, linha
 
 
 def _tamanho(linha):
@@ -36,9 +36,9 @@ def _texto(linha):
 
 def montar(fonte):
     rotulos, endereco = {}, 0
-    for n, rotulo, linha in _linhas(fonte):        # 1ª passagem
-        if rotulo:
-            rotulos[rotulo] = endereco
+    for n, nomes, linha in _linhas(fonte):         # 1ª passagem
+        for nome in nomes:
+            rotulos[nome] = endereco
         try:
             endereco += _tamanho(linha)
         except ValueError as e:
