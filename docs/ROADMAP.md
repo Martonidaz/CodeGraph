@@ -95,3 +95,13 @@ Regras que valem para todas as fases:
 
 ## Decisão em aberto
 - [ ] Separar as visões Ambientes, Dependências e Dados num projeto irmão? Por ora ficam aqui; reavaliar ao fim da Fase 4.
+
+## Fase 14 · Distribuição e feedback
+- [ ] Pacote Python instalável (`pip install codegraph` / `pipx`), com o comando `codegraph`
+- [ ] Executável para Windows (PyInstaller) + instalador (Inno Setup), com ícone e atalho no menu Iniciar
+- [ ] Versões para macOS e Linux (AppImage), geradas por CI no GitHub Actions a cada tag
+- [ ] Caixa "Enviar sugestão / dúvida" no visualizador:
+  - [ ] Formulário com tipo (sugestão, dúvida, erro), texto e, se a pessoa quiser, um e-mail
+  - [ ] Envio sem servidor próprio: abre uma issue pré-preenchida no GitHub (ou um formulário) com versão e visão atual
+  - [ ] Nada de código do usuário é enviado sem consentimento explícito
+- [ ] Página de download com um guia de primeiros passos
