@@ -2,3 +2,5 @@ __pycache__/
 *.pyc
 .venv/
 .vscode/
+# diagramas gerados pela ferramenta
+exemplos/*.md

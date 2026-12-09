@@ -55,9 +55,6 @@ def chamadas_para_mermaid(arestas: set[Aresta], nos_isolados: set[str] = frozens
     return "\n".join(linhas)
 
 
-def em_markdown(titulo: str, mermaid: str) -> str:
-    return f"# {titulo}\n\n```mermaid\n{mermaid}\n```\n"
-
 
 # ---------------- nível fluxo ----------------
 _FORMAS = {  # forma do nó no Mermaid: abre, fecha
@@ -77,4 +74,14 @@ def fluxo_para_mermaid(grafo) -> str:
     for o, d, r in sorted(grafo.arestas):
         seta = f'-- "{r}" -->' if r else "-->"
         linhas.append(f"    f{o} {seta} f{d}")
+    return "\n".join(linhas)
+
+
+# ---------------- nível ast ----------------
+def arvore_para_mermaid(arvore) -> str:
+    linhas = ["flowchart TD"]
+    for i, r in arvore.rotulos.items():
+        linhas.append(f'    a{i}["{_rotulo(r)}"]')
+    for p, f, campo in sorted(arvore.arestas, key=lambda a: a[1]):  # ordem do código
+        linhas.append(f'    a{p} -- "{campo}" --> a{f}')
     return "\n".join(linhas)
