@@ -152,3 +152,24 @@ body{font-family:"Segoe UI Variable","Segoe UI",Inter,system-ui,-apple-system,sa
 .sobrepor #codigo{position:relative;background:transparent;color:transparent;caret-color:var(--tx)}
 .sobrepor #codigo::selection{background:rgba(120,160,255,.35)}
 .r-kw{color:#c792ea}.r-str{color:#c3e88d}.r-com{color:#7f8c98;font-style:italic}.r-num{color:#f78c6c}.r-def{color:#82aaff}.r-bi{color:#89ddff}
+
+/* ciclos (Tarjan): contorno e setas em vermelho tracejado */
+.no.ciclo rect{stroke:#ff6b6b;stroke-width:2}.ar.ciclo{stroke:#ff6b6b;stroke-width:2}
+
+/* cobertura: número da linha em verde (rodou) ou vermelho (nunca rodou) */
+.cob-ok{color:#3ecf8e;font-weight:700}.cob-nao{color:#ff6b6b;font-weight:700;background:rgba(255,107,107,.12)}
+
+/* O(·) empírico */
+#bloco-ordem{margin:8px 0}.grafico-ordem{width:100%;max-width:260px;background:var(--f);border-radius:6px}.grafico-ordem circle{fill:#82aaff}.grafico-ordem .reta{stroke:#f78c6c;stroke-width:2}.grafico-ordem text{fill:var(--mut);font-size:9px}.resultado-ordem p{margin:4px 0}
+
+/* DSM */
+.matriz{position:absolute;inset:44px 12px 12px auto;max-width:60%;overflow:auto;background:var(--p,#11151c);border:1px solid var(--ln);border-radius:8px;padding:8px;z-index:5;font-size:12px}
+.matriz table{border-collapse:collapse}.matriz caption{text-align:left;padding:4px 0 8px;color:var(--mut)}
+.matriz th,.matriz td{border:1px solid var(--ln);padding:2px 6px;text-align:center}.matriz th{font-weight:500;text-align:left;white-space:nowrap}
+.matriz td.diag{background:rgba(255,255,255,.06)}.matriz td.um{color:#82aaff}.matriz .ruim{color:#ff6b6b}
+#ver-matriz[aria-pressed=true]{background:var(--imp,#82aaff);color:#000}
+
+/* UML: herança (contínua clara) e composição (laranja) */
+.ar.herda{stroke:#e0e6f0;stroke-width:1.8}.ar.compoe{stroke:#f78c6c;stroke-dasharray:8 3}
+
+.barra-par{display:flex;height:10px;border-radius:5px;overflow:hidden;background:var(--ln)}.paradigmas{margin:8px 0}

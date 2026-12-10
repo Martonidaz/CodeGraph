@@ -110,3 +110,9 @@ kbd{border:1px solid var(--ln);border-radius:4px;padding:0 5px;background:var(--
 .cd8 .reg{background:var(--p2);border:1px solid var(--ln);border-radius:6px;padding:3px 6px}
 .cd8 .reg b{color:var(--gate);margin-right:4px}.cd8 .bits{color:var(--mut);font-size:10px;display:block}
 .cd8 .instr{color:var(--bc)}.cd8 .nota-cd8{color:var(--mut);font-size:11px;margin-top:4px;font-family:Inter,Segoe UI,sans-serif}
+
+/* portas e tensão (dentro do card CD-8) */
+.cd8 .portas{margin-top:6px}.cd8 .portas summary{cursor:pointer;color:var(--gate)}
+.cd8 .portas table{border-collapse:collapse;margin-top:4px;font-size:10px}
+.cd8 .portas th,.cd8 .portas td{border:1px solid var(--ln);padding:1px 4px;text-align:center}
+.cd8 .portas td.b1{background:rgba(255,200,80,.25);color:#ffd27a}.cd8 .portas td.b0{color:var(--mut)}

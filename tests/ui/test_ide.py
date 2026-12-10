@@ -49,6 +49,83 @@ def test_editor_tem_realce_de_sintaxe(pg):
     pg.wait_for_function("[...document.querySelectorAll('#realce .r-com')].some(e => e.textContent === '# nota <b>')")
 
 
+def test_inspetor_mostra_complexidade(pg):
+    pg.click("[data-nivel=chamadas]")
+    pg.wait_for_selector('#grafo .no[data-id="rodar"]')
+    pg.click('#grafo .no[data-id="rodar"]')
+    pg.wait_for_function("document.querySelector('#porque').textContent.includes('M = E − N + 2')")
+
+
+def test_ciclo_fica_destacado(pg):
+    pg.click("[data-nivel=chamadas]")
+    pg.click("#codigo"); pg.keyboard.press("Control+End")
+    pg.keyboard.type("\n\ndef ping():\n    pong()\n\ndef pong():\n    ping()\n")
+    pg.wait_for_selector('#grafo .no.ciclo[data-id="ping"]')
+    assert pg.locator("#grafo path.ar.ciclo").count() == 2
+    pg.click('#grafo .no[data-id="ping"]')
+    assert "ciclo" in pg.text_content("#porque")
+
+
+def test_cobertura_marca_linhas(pg):
+    pg.click("#codigo"); pg.keyboard.press("Control+A")
+    pg.keyboard.type("def f(x):\n    if x:\n        return 1\n    return 2\n\nf(1)\n")
+    pg.click("#cobrir")
+    pg.wait_for_selector("#numeros .cob-nao")
+    assert pg.eval_on_selector_all("#numeros .cob-nao", "e => e.map(x => x.textContent)") == ["4"]
+    assert "80" in pg.text_content("#estado") or "cobertura" in pg.text_content("body")
+    pg.click("#codigo"); pg.keyboard.type("x = 1\n")                             # editou: a marcação antiga some
+    pg.wait_for_function("!document.querySelector('#numeros .cob-nao')")
+
+
+def test_perfil_no_inspetor(pg):
+    pg.click("[data-nivel=chamadas]")
+    pg.click("#codigo"); pg.keyboard.press("Control+A")
+    pg.keyboard.type("def f():\n    pass\n\nfor _ in range(3):\n    f()\n")
+    pg.wait_for_selector('#grafo .no[data-id="f"]')
+    pg.click("#perfilar")
+    pg.wait_for_function("document.body.textContent.includes('perfil (tempo total)')")
+    pg.click('#grafo .no[data-id="f"]')
+    assert "3 chamadas" in pg.text_content("#como")
+
+
+def test_medir_ordem_no_inspetor(pg):
+    pg.click("[data-nivel=chamadas]")
+    pg.click("#codigo"); pg.keyboard.press("Control+A")
+    pg.keyboard.type("def pares(n):\n    c = 0\n    for i in range(n):\n        for j in range(n):\n            c += 1\n    return c\n")
+    pg.wait_for_selector('#grafo .no[data-id="pares"]')
+    pg.click('#grafo .no[data-id="pares"]')
+    pg.click("#medir-ordem")
+    pg.wait_for_selector("#resultado-ordem svg", timeout=60000)
+    assert "R²" in pg.text_content("#resultado-ordem")
+    assert "Rice" in pg.text_content("#resultado-ordem")
+
+
+def test_matriz_de_dependencias(pg):
+    pg.wait_for_selector("#grafo .no")
+    pg.click("#ver-matriz")
+    pg.wait_for_selector("#matriz table")
+    assert "importa" in pg.text_content("#matriz caption")
+    assert pg.locator("#matriz td.um").count() >= 3
+    pg.click("#ver-matriz")
+    assert pg.is_hidden("#matriz")
+
+
+def test_nivel_classes(pg):
+    pg.click("#codigo"); pg.keyboard.press("Control+End")
+    pg.keyboard.type("\n\nclass Base:\n    pass\n\nclass Filha(Base):\n    def __init__(self):\n        self.b = Base()\n")
+    pg.click("[data-nivel=classes]")
+    pg.wait_for_selector('#grafo .no[data-id="main.Filha"]')
+    assert pg.locator("#grafo path.ar.herda").count() >= 1 and pg.locator("#grafo path.ar.compoe").count() >= 1
+    pg.click('#grafo .no[data-id="main.Filha"]')
+    assert "herda de main.Base" in pg.text_content("#porque")
+
+
+def test_paradigmas_no_inspetor(pg):
+    pg.click("[data-nivel=chamadas]")
+    pg.wait_for_selector("#paradigmas .barra-par span")
+    assert "procedural" in pg.text_content("#paradigmas")
+
+
 def test_erro_de_sintaxe_aparece_sem_travar(pg):
     pg.click("[data-nivel=chamadas]")
     pg.click("#codigo"); pg.keyboard.press("Control+End"); pg.keyboard.type("\ndef quebrado(:\n")
@@ -170,6 +247,12 @@ def test_fisica_tokens_ast_cd8(pg, pasta):
         q.locator("#prog-mais").click()                              # bytecode, memória, CD-8
     q.locator("#cd8").wait_for()
     assert "R0" in q.locator("#cd8").text_content()
+    fr = next(f for f in pg.frames if "trace=" in f.url)               # vai ao último passo da linha 2 (a soma)
+    fr.evaluate("(() => { const e = window.__codegraph; let k = -1; e.passos.forEach((p, i) => { if (p.linha === 2) k = i; }); e.irPara(k); })()")
+    q.locator("#cd8 details.portas summary").wait_for()
+    assert "ADD 2 e 3" in q.locator("#cd8 .portas summary").text_content()
+    q.locator("#cd8 .portas summary").click()
+    assert "3,3 V" in q.locator("#cd8 .portas table").text_content()
 
 
 def test_tela_cheia(pg):

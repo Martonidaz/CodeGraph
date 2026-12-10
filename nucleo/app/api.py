@@ -11,9 +11,14 @@ import sys
 import uuid
 from pathlib import Path
 
+from nucleo.analise.arquitetura import matriz_de_dependencias
+from nucleo.analise.classes import classes_do_projeto
+from nucleo.analise.paradigmas import paradigmas_do_codigo
+from nucleo.analise.ciclos import componentes_fortes
 from nucleo.analise.chamadas import grafo_do_codigo
 from nucleo.analise.fluxo import fluxo_do_codigo
 from nucleo.analise.entre_arquivos import chamadas_com_projeto
+from nucleo.analise.metricas import complexidade_do_codigo
 from nucleo.analise.modulos import arquivos_py, modulos_do_projeto
 from nucleo.modelo import DESCONHECIDO, DINAMICA
 from nucleo.saida.layout import posicoes
@@ -47,6 +52,33 @@ class Projeto:
         p.parent.mkdir(parents=True, exist_ok=True)
         p.write_text(texto, encoding="utf-8")
         return {"ok": True}
+
+    def cobertura(self, caminho, texto=None, tempo=15):
+        """Executa o arquivo num processo separado e devolve quais linhas rodaram (nucleo/execucao/cobertura.py)."""
+        return self._executar("nucleo.execucao.cobertura", caminho, texto, tempo)
+
+    def perfil(self, caminho, texto=None, tempo=15):
+        """Executa com cProfile e devolve tempo e chamadas por função (nucleo/execucao/perfil.py)."""
+        return self._executar("nucleo.execucao.perfil", caminho, texto, tempo)
+
+    def ordem(self, caminho, funcao, texto=None, tempo=20):
+        """Mede t(n) da função para vários n e ajusta log-log (nucleo/execucao/ordem.py)."""
+        return self._executar("nucleo.execucao.ordem", caminho, texto, tempo, [funcao])
+
+    def _executar(self, modulo, caminho, texto, tempo, extra=()):
+        if texto is None:
+            texto = self.ler(caminho)
+        raiz_repo = Path(__file__).resolve().parents[2]
+        amb = dict(os.environ, PYTHONPATH=str(raiz_repo) + os.pathsep + os.environ.get("PYTHONPATH", ""))
+        try:
+            r = subprocess.run([sys.executable, "-m", modulo, str(self.raiz), caminho, *extra],
+                               input=texto, capture_output=True, text=True, timeout=tempo, env=amb,
+                               cwd=str(self.raiz), encoding="utf-8")
+        except subprocess.TimeoutExpired:
+            return {"erro": f"o programa passou de {tempo} s e foi interrompido"}
+        if r.returncode != 0 or not r.stdout:
+            return {"erro": (r.stderr or "falha ao executar").strip().splitlines()[-1]}
+        return json.loads(r.stdout)
 
     def rastrear(self, caminho, texto=None, tempo=15):
         """Executa o arquivo num processo separado e devolve o trace real (ver nucleo/execucao/rastreio.py).
@@ -108,7 +140,14 @@ class Projeto:
                         nos.add(f"📦 {lib}")
                         arestas.append((mod, f"📦 {lib}", "externo", ""))
                 return _desenho(nos, arestas, erros=g.erros,
-                                extra={"externos": {k: sorted(v) for k, v in g.externos.items()}})
+                                extra={"externos": {k: sorted(v) for k, v in g.externos.items()},
+                                       "dsm": matriz_de_dependencias(g.nos, [(a.origem, a.destino) for a in g.arestas
+                                                                              if a.tipo == "importa"])})
+            if nivel == "classes":
+                cl, ars, erros = classes_do_projeto(self.raiz, buffers)
+                nos = set(cl) | {d for _, d, _ in ars}
+                return _desenho(nos, [(o, d, t, "") for o, d, t in ars], erros=erros,
+                                extra={"classes": {k: vars(v) for k, v in cl.items()}})
             if texto is None:
                 texto = self.ler(caminho)
             if nivel == "chamadas":
@@ -116,7 +155,9 @@ class Projeto:
                     nos, ars = chamadas_com_projeto(self.raiz, caminho, texto, buffers)
                 else:
                     nos, ars = grafo_do_codigo(texto)
-                return _desenho(nos, [(a.origem, a.destino, a.tipo, a.detalhe) for a in ars])
+                return _desenho(nos, [(a.origem, a.destino, a.tipo, a.detalhe) for a in ars],
+                                extra={"complexidade": complexidade_do_codigo(texto),
+                                       "paradigmas": paradigmas_do_codigo(texto)})
             if nivel == "fluxo":
                 g = fluxo_do_codigo(texto, funcao or None)
                 rot = {i: f"{i}: {n.texto}" for i, n in g.nos.items()}
@@ -131,6 +172,7 @@ class Projeto:
 
 def _desenho(nos, arestas, erros=None, extra=None, formas=None):
     nos = set(nos)
+    ciclos = componentes_fortes(nos, [(o, d) for o, d, t, _ in arestas if t not in (DINAMICA, "externo", "fluxo")])
     for i, (o, d, tipo, det) in enumerate(list(arestas)):
         if tipo == DINAMICA:                              # cada "?" é um nó próprio: nunca fundimos destinos
             novo = f"?{i}"
@@ -140,6 +182,6 @@ def _desenho(nos, arestas, erros=None, extra=None, formas=None):
     r = {"nos": [{"id": n, "rotulo": DESCONHECIDO if n.startswith("?") and n[1:].isdigit() else n,
                   "x": pos[n][0], "y": pos[n][1], "forma": (formas or {}).get(n, "")} for n in sorted(nos)],
          "arestas": [{"origem": o, "destino": d, "tipo": t, "detalhe": det} for o, d, t, det in sorted(arestas)],
-         "erros": erros or {}}
+         "erros": erros or {}, "ciclos": ciclos}
     r.update(extra or {})
     return r

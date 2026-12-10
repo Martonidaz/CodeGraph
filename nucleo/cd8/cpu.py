@@ -1,6 +1,6 @@
 """CPU CD-8: o ciclo busca → decodifica → executa, usando a ULA feita de portas."""
 from .isa import NOMES, decodificar, desmontar
-from .ula import ula, ADD, SUB
+from .ula import ula, colunas, NANDS, ADD, SUB
 
 
 def _bits(n):
@@ -26,6 +26,7 @@ class CPU:
         self.trace = []                            # um registro por instrução, para o visualizador
 
     def _alu(self, op, a, b):
+        self.ultima_ula = {"op": op, "a": a, "b": b, "colunas": colunas(op, _bits(a), _bits(b)), "nands": NANDS[op]}
         r, self.z, self.n = ula(op, _bits(a), _bits(b))
         return _int(r)
 
@@ -34,6 +35,7 @@ class CPU:
         op, rd, rs, imm = decodificar(self.mem[pc], self.mem[(pc + 1) % 256])   # BUSCA + DECODIFICA
         self.pc = (pc + 2) % 256
         nome = NOMES.get(op)                       # EXECUTA
+        self.ultima_ula = None
         if nome == "HALT":
             self.parada = True
         elif nome == "LDI":
@@ -60,7 +62,8 @@ class CPU:
         elif nome is None:
             raise RuntimeError(f"opcode inválido {op} no endereço {pc}")
         self.trace.append({"pc": pc, "instrucao": desmontar(op, rd, rs, imm),
-                           "reg": list(self.reg), "z": self.z, "n": self.n, "saida": self.saida})
+                           "reg": list(self.reg), "z": self.z, "n": self.n, "saida": self.saida,
+                           "ula": self.ultima_ula})
 
     def rodar(self, limite=1000):
         while not self.parada and len(self.trace) < limite:

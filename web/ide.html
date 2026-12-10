@@ -14,10 +14,13 @@
   <div class="seg" role="radiogroup" aria-label="Granularidade" id="granularidade">
     <button role="radio" data-nivel="modulos" aria-checked="true" title="Quem importa quem no projeto">Projeto</button>
     <button role="radio" data-nivel="chamadas" aria-checked="false" title="Quem chama quem no arquivo aberto">Arquivo</button>
+    <button role="radio" data-nivel="classes" aria-checked="false" title="Diagrama UML de classes do projeto">Classes</button>
     <button role="radio" data-nivel="fluxo" aria-checked="false" title="Fluxo de controle de uma função">Função</button>
   </div>
   <span id="estado" class="estado" role="status" aria-live="polite">pronto</span>
   <button id="reexecutar" class="botao" hidden title="Executar o arquivo de novo e regravar o trace">↻ executar</button>
+  <button id="perfilar" class="botao" title="Executar com cProfile e medir o tempo de cada função">⏱ Perfil</button>
+  <button id="cobrir" class="botao" title="Executar e marcar as linhas que rodaram (cobertura)">▶ Cobertura</button>
   <button id="salvar" class="botao" title="Salvar (Ctrl+S)">Salvar</button>
   <button id="ajuda" class="botao" aria-expanded="false" title="Atalhos (?)">?</button>
 </header>
@@ -65,8 +68,9 @@
         <button id="mais-camada" class="mini" hidden title="Revelar a próxima camada">+ camada</button>
         <button id="recolher-passo" class="mini" hidden title="Desfazer a última revelação">↶ recolher</button>
       </div>
-      <div class="vzoom"><button id="zoom-mais" class="mini" aria-label="Aproximar">+</button><button id="zoom-menos" class="mini" aria-label="Afastar">−</button><button id="zoom-ajustar" class="mini" aria-label="Ajustar à tela">⤢</button><button id="tela-cheia" class="mini" aria-label="Tela cheia (F)" title="Tela cheia (F)">⛶</button></div>
+      <div class="vzoom"><button id="zoom-mais" class="mini" aria-label="Aproximar">+</button><button id="zoom-menos" class="mini" aria-label="Afastar">−</button><button id="zoom-ajustar" class="mini" aria-label="Ajustar à tela">⤢</button><button id="ver-matriz" class="mini" aria-label="Matriz de dependências" title="Matriz de dependências (DSM)" aria-pressed="false">▦</button><button id="tela-cheia" class="mini" aria-label="Tela cheia (F)" title="Tela cheia (F)">⛶</button></div>
       <div id="erros" class="erros" role="alert"></div>
+      <div id="matriz" class="matriz" hidden></div>
       <svg id="grafo" role="img" aria-label="Grafo da visão atual"><g id="camada"></g></svg>
       <div id="externos" class="externos"></div>
       <iframe id="fisica" title="Visão Física (protótipo)" hidden></iframe>
@@ -82,6 +86,11 @@
         <div><span class="k-oque">O quê</span><span id="oque">—</span></div>
         <div><span class="k-porque">Por quê</span><span id="porque">—</span></div>
         <div><span class="k-como">Como</span><span id="como">—</span></div>
+      </div>
+      <div id="paradigmas" class="paradigmas" hidden></div>
+      <div id="bloco-ordem" hidden>
+        <button id="medir-ordem" class="botao" title="Roda a função com entradas de tamanhos crescentes e ajusta uma reta log-log">📈 Medir O(·)</button>
+        <div id="resultado-ordem" class="resultado-ordem"></div>
       </div>
       <h3>Ligações</h3>
       <ul id="ligacoes" class="ligacoes"></ul>

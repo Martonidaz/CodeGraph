@@ -32,6 +32,43 @@ class TestAPI(unittest.TestCase):
         self.assertIn({"origem": "rodar", "destino": "loja.servicos.pagamento.cobrar", "tipo": "chama", "detalhe": ""},
                       r["arestas"])
 
+    def test_chamadas_traz_complexidade(self):
+        r = self.p.analisar("chamadas", "novo.py", "def a(x):\n    if x:\n        return 1\n    return 2\n")
+        self.assertEqual(r["complexidade"]["a"]["M"], 2)
+        self.assertEqual(r["paradigmas"]["procedural"]["percentual"], 100.0)
+
+    def test_ciclos_aparecem(self):
+        r = self.p.analisar("chamadas", "novo.py", "def a():\n    b()\ndef b():\n    a()\ndef c():\n    c()\n")
+        self.assertEqual(r["ciclos"], [["a", "b"], ["c"]])
+
+    def test_import_circular_entre_modulos(self):
+        r = self.p.analisar("modulos", buffers={"loja/estoque.py": "from loja import pedidos\n"})
+        # estoque → pedidos → pagamento → estoque: ciclo real de 3
+        self.assertEqual(r["ciclos"], [["loja.estoque", "loja.pedidos", "loja.servicos.pagamento"]])
+
+    def test_cobertura_do_texto(self):
+        r = self.p.cobertura("novo.py", "def f(x):\n    if x:\n        return 1\n    return 2\nf(1)\n")
+        self.assertEqual(r["nao_executadas"], [4])
+
+    def test_perfil_do_texto(self):
+        r = self.p.perfil("novo.py", "def f():\n    pass\nfor _ in range(3):\n    f()\n")
+        self.assertEqual(r["funcoes"]["f"]["chamadas"], 3)
+
+    def test_ordem_de_uma_funcao(self):
+        r = self.p.ordem("novo.py", "soma", "def soma(lista):\n    return sum(lista)\n")
+        self.assertIn("b", r)
+        self.assertIn("Rice", r["aviso"])
+
+    def test_modulos_traz_dsm(self):
+        r = self.p.analisar("modulos")
+        self.assertEqual(r["dsm"]["ordem"][-1], "main")              # ponto de entrada fica no topo
+        self.assertEqual(len(r["dsm"]["matriz"]), len(r["dsm"]["ordem"]))
+
+    def test_nivel_classes(self):
+        r = self.p.analisar("classes", buffers={"zoo.py": "class A:\n    pass\nclass B(A):\n    pass\n"})
+        self.assertIn({"origem": "zoo.B", "destino": "zoo.A", "tipo": "herda", "detalhe": ""}, r["arestas"])
+        self.assertEqual(r["classes"]["zoo.B"]["arquivo"], "zoo.py")
+
     def test_codigo_incompleto_vira_erro_e_nao_excecao(self):
         r = self.p.analisar("chamadas", "x.py", "def a(:\n")
         self.assertEqual(r["nos"], [])

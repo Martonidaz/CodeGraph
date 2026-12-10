@@ -17,7 +17,7 @@ Regras que valem para todas as fases:
 - [x] Níveis reais: tokens, AST, bytecode (Python 3.10–3.14)
 - [x] Protótipo do visualizador (web/) + 16 testes Playwright
 - [x] Maquetes de todas as visões (/plano/maquete-*.png)
-- [ ] Copiar a proposta e as maquetes para docs/ no repositório
+- [x] Copiar a proposta e as maquetes para docs/ no repositório
 
 ## Fase 1 · Testes de UI/UX do visualizador (MVP)
 - [ ] Checklist de usabilidade: teclado, foco visível, contraste WCAG AA, tema claro/escuro, telas de 1280 a 1920 px
@@ -35,27 +35,27 @@ Regras que valem para todas as fases:
 - [x] Simulador passo a passo, que gera um trace
 - [x] Compilador de um subconjunto de Python (int, + −, if, while, print) → CD-8
 - [x] Hello world e exemplos/listas.py rodando na CD-8
-- [ ] Camada de tensão: bits → níveis alto/baixo (rotulado como "modelo didático")
-- [ ] Doc: explicação linha a linha da CPU
+- [x] Camada de tensão: bits → níveis alto/baixo (rotulado como "modelo didático")
+- [x] Doc: explicação linha a linha da CPU
 
 ## Fase 3 · Visão Física com trace real (MVP, PRIORIDADE: qualquer arquivo .py do usuário)
-- [ ] `sys.settrace` + tokens + AST + bytecode + endereços via `id()` → trace.json
-- [ ] Visualizador lê o trace.json (substitui o exemplo escrito à mão)
+- [x] `sys.settrace` + tokens + AST + bytecode + endereços via `id()` → trace.json
+- [x] Visualizador lê o trace.json (substitui o exemplo escrito à mão)
 - [ ] Trilhas: código → tokens → AST → bytecode → memória → CD-8 → portas → tensão
-- [ ] Captions "O quê / Por quê / Como" por passo
-- [ ] Seletor Fluxograma ↔ Física
+- [x] Captions "O quê / Por quê / Como" por passo
+- [x] Seletor Fluxograma ↔ Física
 - [ ] Enriquecimento com estruturas de dados (lista, dict, pilha, heap)
 
 ## Fase 4 · Visão Fluxograma interativa (MVP)
 - [ ] CFG no visualizador com execução animada
 - [ ] Enriquecimento de algoritmos (laço, recursão, contador de passos)
-- [ ] Nível módulos (imports entre arquivos)
+- [x] Nível módulos (imports entre arquivos)
 
 ## Fase 5 · Qualidade
-- [ ] cProfile (tempo por função), tracemalloc (memória)
-- [ ] Cobertura via settrace
-- [ ] Complexidade ciclomática M = E − N + 2
-- [ ] O(·) empírico: ajuste log-log com R², com o aviso de Rice
+- [x] cProfile (tempo por função), tracemalloc (memória)
+- [x] Cobertura via settrace
+- [x] Complexidade ciclomática M = E − N + 2
+- [x] O(·) empírico: ajuste log-log com R², com o aviso de Rice
 
 ## Fase 6 · Integrações
 - [ ] Bancos relacionais: diagrama ER, diagrama de sequência, detector de N+1, EXPLAIN
@@ -63,8 +63,8 @@ Regras que valem para todas as fases:
 - [ ] Chamadas de API (HTTP) com diagrama de sequência
 
 ## Fase 7 · Arquitetura
-- [ ] Camadas, ciclos (Tarjan SCC), matriz de dependências
-- [ ] UML de classes, participação de cada paradigma
+- [x] Camadas, ciclos (Tarjan SCC), matriz de dependências
+- [x] UML de classes, participação de cada paradigma
 
 ## Fase 8 · Dependências
 - [ ] Ler lockfiles (uv, poetry, pip, npm) → DAG

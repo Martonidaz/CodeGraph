@@ -196,10 +196,57 @@ function realcar() {
   sincronizarRolagem();
 }
 function sincronizarRolagem() { const c = $("#codigo"); $("#realce").scrollTop = c.scrollTop; $("#realce").scrollLeft = c.scrollLeft; }
-function numerar() { realcar(); $("#numeros").textContent = Array.from({ length: $("#codigo").value.split("\n").length }, (_, i) => i + 1).join("\n"); }
+function numerar() {
+  realcar();
+  const n = $("#codigo").value.split("\n").length, cob = est.cobertura?.[est.aberto];
+  if (!cob) { $("#numeros").textContent = Array.from({ length: n }, (_, i) => i + 1).join("\n"); return; }
+  const ok = new Set(cob.executadas), nao = new Set(cob.nao_executadas);   // verde = rodou, vermelho = nunca rodou
+  $("#numeros").innerHTML = Array.from({ length: n }, (_, i) => i + 1)
+    .map(k => ok.has(k) ? `<span class="cob-ok">${k}</span>` : nao.has(k) ? `<span class="cob-nao">${k}</span>` : k).join("\n");
+}
+async function cobrir() {
+  const c = est.aberto; if (!c) return;
+  status("executando para medir a cobertura…");
+  const r = await api("/api/cobertura", { caminho: c, texto: est.buffers[c] });
+  if (!r.executaveis) { status("cobertura: " + (r.erro || "falhou")); return; }
+  (est.cobertura ||= {})[c] = r; numerar();
+  status(`cobertura: ${r.percentual}% (${r.executadas.length} de ${r.executaveis.length} linhas executáveis)` +
+    (r.nao_executadas.length ? ` · nunca rodaram: ${r.nao_executadas.join(", ")}` : "") + (r.erro ? ` · parou em ${r.erro}` : ""));
+}
+$("#cobrir").onclick = cobrir;
+async function perfilar() {
+  const c = est.aberto; if (!c) return;
+  status("executando com cProfile…");
+  const r = await api("/api/perfil", { caminho: c, texto: est.buffers[c] });
+  if (!r.funcoes) { status("perfil: " + (r.erro || "falhou")); return; }
+  (est.perfil ||= {})[c] = r.funcoes;
+  const top = Object.entries(r.funcoes).sort((a, b) => b[1].total_ms - a[1].total_ms).slice(0, 3);
+  status("perfil (tempo total): " + (top.map(([n, v]) => `${n} ${v.total_ms} ms`).join(" · ") || "nenhuma função chamada") + ` · pico de memória ${r.pico_kb} KB` + (r.erro ? ` · parou em ${r.erro}` : ""));
+  inspecionar();
+}
+$("#perfilar").onclick = perfilar;
+// O(·) empírico: t(n) medido para vários n; reta ajustada em log-log; inclinação b ≈ expoente
+async function medirOrdem() {
+  const id = est.sel, caixa = $("#resultado-ordem");
+  caixa.textContent = "medindo… (até ~10 s)";
+  const r = await api("/api/ordem", { caminho: est.aberto, texto: est.buffers[est.aberto], funcao: id });
+  est.ordemDe = id;
+  if (r.erro) { caixa.textContent = "não deu para medir: " + r.erro; return; }
+  const W = 240, H = 120, P = 22, lx = r.ns.map(Math.log), ly = r.ts_ms.map(Math.log);
+  const [x0, x1, y0, y1] = [Math.min(...lx), Math.max(...lx), Math.min(...ly), Math.max(...ly)];
+  const X = v => P + (v - x0) / ((x1 - x0) || 1) * (W - 2 * P), Y = v => H - P - (v - y0) / ((y1 - y0) || 1) * (H - 2 * P);
+  const a = (ly.reduce((s, v) => s + v, 0) / ly.length) - r.b * (lx.reduce((s, v) => s + v, 0) / lx.length);
+  const pts = lx.map((x, i) => `<circle cx="${X(x)}" cy="${Y(ly[i])}" r="3"/>`).join("");
+  caixa.innerHTML = `<svg viewBox="0 0 ${W} ${H}" class="grafico-ordem" role="img" aria-label="tempo por tamanho em escala log-log">
+    <line x1="${X(x0)}" y1="${Y(a + r.b * x0)}" x2="${X(x1)}" y2="${Y(a + r.b * x1)}" class="reta"/>${pts}
+    <text x="${P}" y="${H - 4}">ln n →</text><text x="2" y="12">ln t</text></svg>
+    <p><b>${r.classe}</b> · inclinação b = ${r.b} · R² = ${r.r2}</p>
+    <p class="nota">n = ${r.ns.join(", ")} · ${r.aviso}</p>`;
+}
+$("#medir-ordem").onclick = medirOrdem;
 function marcarSujo() { $("#sujo").hidden = est.buffers[est.aberto] === est.salvos[est.aberto]; }
 $("#codigo").addEventListener("input", () => {             // digitou: reanalisa após 300 ms sem teclas (debounce)
-  est.buffers[est.aberto] = $("#codigo").value; numerar(); marcarSujo();
+  est.buffers[est.aberto] = $("#codigo").value; if (est.cobertura) delete est.cobertura[est.aberto]; if (est.perfil) delete est.perfil[est.aberto]; numerar(); marcarSujo();
   clearTimeout(est.timer); est.timer = setTimeout(() => { analisar(); atualizarSimbolos(); }, 300);
 });
 $("#codigo").addEventListener("scroll", () => { $("#numeros").scrollTop = $("#codigo").scrollTop; sincronizarRolagem(); });
@@ -234,7 +281,7 @@ async function analisar() {
   if (meu !== est.pedido) return;
   const chave = est.nivel + "|" + est.aberto + "|" + est.funcao, mudouGrafo = est.chaveGrafo !== chave;
   est.chaveGrafo = chave;
-  est.grafo = r;
+  est.grafo = r; setTimeout(() => { desenharMatriz(); desenharParadigmas(); });
   if (mudouGrafo) reiniciarProgressivo();
   est.passos = [...r.nos].sort((a, b) => a.y - b.y || a.x - b.x).map(n => n.id);
   if (est.passo >= est.passos.length) est.passo = est.passos.length - 1;
@@ -283,7 +330,7 @@ function ocultoNo(id) {
 }
 function desenhar() {
   const r = est.grafo, g = $("#camada"), svg = $("#grafo");
-  const cores = { chama: "#6ccf7f", referencia: "#5aa9ff", dinamica: "#f2b24c", importa: "#a98bff", fluxo: "#9aa6ba", externo: "#8592a8" };
+  const cores = { chama: "#6ccf7f", referencia: "#5aa9ff", dinamica: "#f2b24c", importa: "#a98bff", fluxo: "#9aa6ba", externo: "#8592a8", herda: "#e0e6f0", compoe: "#f78c6c" };
   svg.querySelector("defs")?.remove();
   svg.insertAdjacentHTML("afterbegin", `<defs>${Object.entries(cores).map(([t, c]) =>
     `<marker id="s-${t}" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="${c}"/></marker>`).join("")}</defs>`);
@@ -302,6 +349,8 @@ function desenhar() {
   }
   const vizinhos = new Set(est.sel ? r.arestas.flatMap(a => a.origem === est.sel || a.destino === est.sel ? [a.origem, a.destino] : []) : []);
   const arestasDesenho = [...r.arestas, ...mais.map(m => ({ origem: m.pai, destino: m.id, tipo: "fluxo", detalhe: "" }))];
+  const cicloDe = {};                                     // nó → índice do ciclo (Tarjan, calculado no servidor)
+  (r.ciclos || []).forEach((c, i) => c.forEach(n => cicloDe[n] = i));
   for (const a of arestasDesenho) {
     const o = pos[a.origem], d = pos[a.destino]; if (!o || !d) continue;
     if (a.tipo === "externo" && !$("#ver-externos").checked) continue;
@@ -309,7 +358,8 @@ function desenhar() {
     const p = document.createElementNS(NS, "path");
     p.setAttribute("d", volta ? `M${o.x + W} ${o.y + H / 2} C ${o.x + W + 70} ${o.y + H / 2}, ${d.x + W + 70} ${d.y + H / 2}, ${d.x + W} ${d.y + H / 2}`
       : `M${x1} ${y1} C ${x1} ${(y1 + y2) / 2}, ${x2} ${(y1 + y2) / 2}, ${x2} ${y2}`);
-    p.setAttribute("class", "ar " + a.tipo + (est.sel && !(a.origem === est.sel || a.destino === est.sel) ? " apagada" : ""));
+    const emCiclo = a.tipo !== "dinamica" && a.origem in cicloDe && cicloDe[a.origem] === cicloDe[a.destino];
+    p.setAttribute("class", "ar " + a.tipo + (emCiclo ? " ciclo" : "") + (est.sel && !(a.origem === est.sel || a.destino === est.sel) ? " apagada" : ""));
     p.setAttribute("marker-end", `url(#s-${a.tipo})`);
     const t = document.createElementNS(NS, "title");
     t.textContent = `${a.tipo}: ${a.origem} → ${a.destino}${a.detalhe ? " · " + a.detalhe : ""}`; p.appendChild(t); g.appendChild(p);
@@ -324,7 +374,7 @@ function desenhar() {
     const ext = n.id.startsWith("📦 ");
     if (ext && !$("#ver-externos").checked) continue;
     ng.setAttribute("class", ["no", desc && "desconhecido", ext && "externo", est.nivel === "modulos" && n.id === atual && "atual",
-      n.mais && "mais", est.novos.has(n.id) && "novo", n.id === est.sel && "sel", n.id === passoId && "passo", est.sel && n.id !== est.sel && !vizinhos.has(n.id) && "apagado"].filter(Boolean).join(" "));
+      n.mais && "mais", n.id in cicloDe && "ciclo", est.novos.has(n.id) && "novo", n.id === est.sel && "sel", n.id === passoId && "passo", est.sel && n.id !== est.sel && !vizinhos.has(n.id) && "apagado"].filter(Boolean).join(" "));
     ng.dataset.id = n.id; ng.setAttribute("tabindex", 0);
     ng.innerHTML = `<rect x="${n.x}" y="${n.y}" width="${W}" height="${H}" rx="${n.forma === "decisao" ? 14 : 7}"/><text x="${n.x + 10}" y="${n.y + 22}"></text><title></title>`;
     ng.querySelector("text").textContent = n.rotulo.length > 22 ? n.rotulo.slice(0, 21) + "…" : n.rotulo;
@@ -339,6 +389,8 @@ function desenhar() {
 function abrirNo(id) {
   if (est.nivel === "modulos") {
     const c = Object.keys(est.simbolos).find(c => modDe(c) === id); if (c) { abrir(c); trocarNivel("chamadas"); }
+  } else if (est.nivel === "classes" && est.grafo.classes?.[id]) {
+    const c = est.grafo.classes[id]; abrir(c.arquivo, c.linha);
   } else if (est.nivel === "chamadas" && est.simbolos[est.aberto]) {
     const todosS = est.simbolos[est.aberto].flatMap(s => [s, ...s.filhos]), s = todosS.find(s => s.nome === id);
     if (s) { irParaLinha(s.linha); if (s.tipo !== "classe") trocarNivel("fluxo", s.nome); }
@@ -405,6 +457,13 @@ function inspecionar() {
     oque = `destino desconhecido de ${a?.origem}`;
     porque = `a expressão "${a?.detalhe}" só tem valor quando o programa roda.`;
     como = "a análise estática não executa o código, então não adivinha o destino. A visão Física mostrará o valor real no trace.";
+  } else if (est.nivel === "classes") {
+    const c = (r.classes || {})[id];
+    oque = c ? `classe ${id.split(".").pop()} (${c.arquivo}, linha ${c.linha}) · atributos: ${c.atributos.join(", ") || "nenhum"} · métodos: ${c.metodos.join(", ") || "nenhum"}`
+      : `classe de fora do projeto: ${id.slice(2)}`;
+    porque = `herda de ${nomes(sai.filter(a => a.tipo === "herda").map(a => a.destino))}; tem (composição) ${nomes(sai.filter(a => a.tipo === "compoe").map(a => a.destino))}; ` +
+      `é herdada por ${nomes(entra.filter(a => a.tipo === "herda").map(a => a.origem))}.`;
+    como = "herança: o Python procura um atributo na classe e depois nas bases, na ordem da MRO (Classe.__mro__). Composição: o objeto guarda outro objeto num atributo (self.x = Outra()).";
   } else if (est.nivel === "modulos") {
     oque = `módulo ${id}`;
     porque = `importa ${nomes(sai.filter(a => a.tipo === "importa").map(a => a.destino))}; é importado por ${nomes(entra.map(a => a.origem))}.`;
@@ -413,12 +472,27 @@ function inspecionar() {
     oque = id === "<modulo>" ? "o código no nível do arquivo (fora de funções)" : (id.includes(".") ? "método " : "função ou classe ") + id;
     porque = `chama ${nomes(sai.filter(a => a.tipo === "chama").map(a => a.destino))}; é chamada por ${nomes(entra.filter(a => a.tipo === "chama").map(a => a.origem))}.`;
     como = "cada chamada cria um quadro (frame) novo na pilha com as variáveis locais; no return o quadro é descartado.";
+    const pf = est.perfil?.[est.aberto]?.[id];
+    if (pf) como += ` Medido com cProfile: ${pf.chamadas} chamada${pf.chamadas > 1 ? "s" : ""}, ${pf.proprio_ms} ms nas linhas dela e ${pf.total_ms} ms contando o que ela chama` +
+      (pf.memoria_kb ? `; ${pf.memoria_kb} KB alocados nas linhas dela e ainda vivos no fim (tracemalloc).` : ".");
+    const cx = (r.complexidade || {})[id];
+    if (cx) porque += ` Complexidade ciclomática M = E − N + 2 = ${cx.E} − ${cx.N} + 2 = ${cx.M}` +
+      (cx.M > 10 ? " (alta: difícil de testar; considere dividir)." : ` (${cx.M} caminho${cx.M > 1 ? "s" : ""} independente${cx.M > 1 ? "s" : ""}: no mínimo ${cx.M} teste${cx.M > 1 ? "s" : ""} para cobrir os desvios).`);
   } else {
     oque = n.rotulo.replace(/^\d+: /, "");
     porque = sai.length ? "depois: " + sai.map(a => `${rot(a.destino).replace(/^\d+: /, "")}${a.detalhe ? " (" + a.detalhe + ")" : ""}`).join(" · ") : "fim do caminho";
     como = n.forma === "decisao" ? "a condição é avaliada e o interpretador salta para um de dois endereços (POP_JUMP_IF_FALSE no bytecode)."
       : "o comando executa e o controle segue para o próximo nó.";
   }
+  const ciclo = (r.ciclos || []).find(c => c.includes(id));
+  if (ciclo) porque += ciclo.length > 1
+    ? ` ⟳ Faz parte de um ciclo: ${ciclo.join(" → ")} → ${ciclo[0]} (componente fortemente conexo, algoritmo de Tarjan). Mexer em um obriga a entender todos.`
+    : " ⟳ Depende de si mesmo (recursão ou auto-import).";
+  const ehFuncao = est.nivel === "chamadas" && id !== "<modulo>" && !id.startsWith("?") && !id.includes(" ") && !n.rotulo.startsWith("?")
+    && !/^[a-z_][\w]*\.[a-z_]/.test(id.split(".").slice(0, -1).join(".") + ".") ;
+  $("#bloco-ordem").hidden = !ehFuncao;
+  desenharParadigmas();
+  if (est.ordemDe !== id) { $("#resultado-ordem").textContent = ""; est.ordemDe = null; }
   $("#oque").textContent = oque; $("#porque").textContent = porque; $("#como").textContent = como;
   for (const a of [...sai.map(a => ["→", a.destino, a]), ...entra.map(a => ["←", a.origem, a])]) {
     const li = el("li", {}, `${a[0]} ${a[2].tipo} ${rot(a[1])}${a[2].detalhe ? " · " + a[2].detalhe : ""}`);
@@ -459,3 +533,37 @@ $("#anterior").onclick = () => irPasso(est.passo - 1); $("#proximo").onclick = (
 $("#tocar").onclick = tocar; $("#agulha").oninput = e => irPasso(+e.target.value);
 
 aplicarPaineis(); trocarVisao("fluxograma"); trocarModo(est.modo); carregarProjeto();
+
+// ---------- matriz de dependências (DSM): linha importa coluna; ordenada por camada (base em cima) ----------
+function desenharMatriz() {
+  const caixa = $("#matriz"), d = est.grafo?.dsm, ligado = $("#ver-matriz").getAttribute("aria-pressed") === "true";
+  caixa.hidden = !(ligado && d && est.nivel === "modulos");
+  if (caixa.hidden) return;
+  const acima = new Set(d.acima_da_diagonal.map(([a, b]) => a + "|" + b));
+  const curto = n => n.split(".").slice(-1)[0];
+  let h = `<table><caption>Linha <b>importa</b> coluna. Ordem: camada 0 (base) → topo. ` +
+    (d.acima_da_diagonal.length ? `<span class="ruim">${d.acima_da_diagonal.length} marca(s) acima da diagonal = ciclo.</span>`
+      : "Tudo abaixo da diagonal: sem ciclos, camadas limpas.") + `</caption><tr><th></th>` +
+    d.ordem.map((n, j) => `<th title="${n}">${j + 1}</th>`).join("") + "</tr>";
+  d.ordem.forEach((n, i) => {
+    h += `<tr><th title="${n}">${i + 1}. ${curto(n)} <small>c${d.camadas[i]}</small></th>` + d.matriz[i].map((v, j) =>
+      `<td class="${i === j ? "diag" : v ? (acima.has(n + "|" + d.ordem[j]) ? "um ruim" : "um") : ""}" title="${n} → ${d.ordem[j]}">${v ? "■" : ""}</td>`).join("") + "</tr>";
+  });
+  caixa.innerHTML = h + "</table>";
+}
+$("#ver-matriz").onclick = () => {
+  const b = $("#ver-matriz"); b.setAttribute("aria-pressed", b.getAttribute("aria-pressed") !== "true"); desenharMatriz();
+};
+
+// participação de cada paradigma no arquivo (contagem por linhas, regra em nucleo/analise/paradigmas.py)
+function desenharParadigmas() {
+  const p = est.grafo?.paradigmas, caixa = $("#paradigmas");
+  caixa.hidden = !(p && est.nivel === "chamadas");
+  if (caixa.hidden) return;
+  const cor = { "orientado a objetos": "#c792ea", "funcional": "#c3e88d", "procedural": "#82aaff" };
+  const it = Object.entries(p).filter(([, v]) => v.linhas);
+  caixa.innerHTML = `<h3>Paradigmas neste arquivo</h3><div class="barra-par">` +
+    it.map(([k, v]) => `<span style="width:${v.percentual}%;background:${cor[k]}" title="${k}: ${v.linhas} linhas"></span>`).join("") +
+    `</div><p class="nota">` + it.map(([k, v]) => `<b style="color:${cor[k]}">■</b> ${k} ${v.percentual}% (${v.linhas} linhas)`).join(" · ") +
+    `</p>`;
+}

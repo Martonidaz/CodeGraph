@@ -219,7 +219,23 @@
     box.innerHTML = `<h4>CPU DIDÁTICA CD-8 · linha ${p.linha} · instrução ${idx.indexOf(k) + 1} de ${idx.length}</h4>
       <div class="regs">${c.reg.map((v, r) => `<div class="reg"><b>R${r}</b>${v > 127 ? v - 256 : v}<span class="bits">${bin8(v)}</span></div>`).join("")}</div>
       <div>PC <b>${c.pc}</b> · <span class="instr">${esc(c.instrucao)}</span> · Z=${c.z} N=${c.n}</div>
+      ${portas(idx.filter((j) => j <= k).map((j) => T.cd8.passos[j].ula).filter(Boolean).pop(), c.ula)}
       <div class="nota-cd8">modelo didático: o seu código compilado para uma CPU de 8 bits feita de portas lógicas (não é a sua CPU real)</div>`;
+    const det = box.querySelector("details");
+    if (det) { det.open = est.portasAbertas; det.ontoggle = () => (est.portasAbertas = det.open); }
+  }
+  // camada portas + tensão: as 8 colunas da ULA, bit 7 à esquerda (como se escreve um número)
+  function portas(u, agora) {                       // u = última conta da ULA nesta linha até aqui
+    if (!u) return '<div class="nota-cd8">esta instrução não passa pela ULA (sem conta nas portas)</div>';
+    const cols = [...u.colunas].reverse(), soma = "vai" in u.colunas[0];
+    const linha = (rot, k, volts) => `<tr><th>${rot}</th>${cols.map((c) => `<td class="b${c[k]}">${volts ? (c[k] ? "3,3 V" : "0 V") : c[k]}</td>`).join("")}</tr>`;
+    return `<details class="portas"><summary>⚡ portas e tensão · ${agora ? "" : "última conta da linha · "}${u.op} ${u.a} e ${u.b} · ${u.nands} portas NAND</summary>
+      <table><tr><th></th>${cols.map((_, i) => `<th>bit ${7 - i}</th>`).join("")}</tr>
+      ${linha("A", "a")}${linha(u.op === "SUB" ? "¬B" : "B", "b")}${soma ? linha("vem", "vem") : ""}
+      ${linha("saída", "s")}${soma ? linha("vai", "vai") : ""}${linha("tensão", "s", true)}</table>
+      <div class="nota-cd8">${soma ? "cada coluna é um somador completo (15 NANDs): soma = A ⊕ B ⊕ vem; vai = A·B + vem·(A ⊕ B). O vai-um anda da direita para a esquerda." : "cada coluna é uma porta " + u.op + " independente."}
+      ${u.op === "SUB" ? " Subtrair = somar o complemento de 2: B invertido (¬B) e vem = 1 na coluna 0." : ""}
+      Tensão: modelo didático com 1 = 3,3 V e 0 = 0 V (chips reais usam faixas).</div></details>`;
   }
   new MutationObserver(desenhar).observe($("#contador"), { childList: true, characterData: true, subtree: true });
   desenhar();

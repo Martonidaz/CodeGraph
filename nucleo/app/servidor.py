@@ -67,6 +67,12 @@ def criar_servidor(raiz, porta=0):
             try:
                 if self.path == "/api/analisar":
                     return self._json(projeto.analisar(**dados))
+                if self.path == "/api/ordem":
+                    return self._json(projeto.ordem(dados["caminho"], dados["funcao"], dados.get("texto")))
+                if self.path == "/api/perfil":
+                    return self._json(projeto.perfil(dados["caminho"], dados.get("texto")))
+                if self.path == "/api/cobertura":
+                    return self._json(projeto.cobertura(dados["caminho"], dados.get("texto")))
                 if self.path == "/api/rastrear":
                     return self._json(projeto.rastrear(dados["caminho"], dados.get("texto")))
                 if self.path == "/api/simbolos":
