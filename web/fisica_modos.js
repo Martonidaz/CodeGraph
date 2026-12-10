@@ -10,7 +10,7 @@
   const est = window.__codegraph;
   const CAMADAS = [            // [nível, rótulo], na ordem em que se "desce" no computador
     ["codigo", "Código"], ["tokens", "Tokens"], ["ast", "Árvore (AST)"], ["bytecode", "Bytecode"],
-    ["pilha", "Pilha de avaliação"], ["memoria", "Memória"], ["cd8", "CPU CD-8"], ["saida", "Saída (SO)"]].filter(([n]) => !(window.TRACE.pilha_real === false && n === "pilha"));
+    ["pilha", "Pilha de avaliação"], ["memoria", "Memória"], ["cd8", "CPU CD-8"], ["portas", "Portas e tensão"], ["saida", "Saída (SO)"]].filter(([n]) => !(window.TRACE.pilha_real === false && n === "pilha"));
   // trace real: selo com o que foi gravado e camadas que não existem nele
   const T = window.TRACE;
   if (T.real) {
@@ -42,16 +42,16 @@
   }
 
   // camadas novas começam escondidas (o app.js só conhece as que tinham caixa marcada)
-  ;["tokens", "ast", "cd8"].forEach((n) => est.ocultos.add(n));
+  ;["tokens", "ast", "cd8", "portas"].forEach((n) => est.ocultos.add(n));
   const _mostrar = mostrar;
   mostrar = function (niveis) {
     _mostrar(niveis);
-    ["tokens", "ast", "cd8"].forEach((n) => {
+    ["tokens", "ast", "cd8", "portas"].forEach((n) => {
       est.ocultos[niveis.includes(n) ? "delete" : "add"](n);
       document.querySelectorAll(`[data-nivel-bloco="${n}"]`).forEach((b) => (b.hidden = !niveis.includes(n)));
     });
   };
-  document.querySelectorAll('#niveis input[data-nivel="tokens"],#niveis input[data-nivel="ast"],#niveis input[data-nivel="cd8"]').forEach((cx) =>
+  document.querySelectorAll('#niveis input[data-nivel="tokens"],#niveis input[data-nivel="ast"],#niveis input[data-nivel="cd8"],#niveis input[data-nivel="portas"]').forEach((cx) =>
     cx.addEventListener("change", () => document.querySelectorAll(`[data-nivel-bloco="${cx.dataset.nivel}"]`).forEach((b) => (b.hidden = !cx.checked))));
 
   function destacar(nivel) {
@@ -97,7 +97,7 @@
   });
 
   // ----- progressivo -----
-  const ORDEM_PROG = ["tokens", "ast", "bytecode", "pilha", "memoria", "cd8"].filter((n) => !(semPilha && n === "pilha"));
+  const ORDEM_PROG = ["tokens", "ast", "bytecode", "pilha", "memoria", "cd8", "portas"].filter((n) => !(semPilha && n === "pilha"));
   function atualizarProgressivo() {
     const prox = ORDEM_PROG.find((n) => !modos.reveladas.includes(n));
     $("#prog-mais").disabled = !prox;
@@ -203,10 +203,12 @@
       : '<span>disponível no trace real</span>';
     const arv = (T.ast_por_linha || {})[L];
     $("#ast").textContent = arv ? arv.join("\n") : "disponível no trace real";
-    const box = $("#cd8");
-    if (!T.cd8) { box.innerHTML = "<h4>CPU DIDÁTICA CD-8</h4>disponível no trace real"; return; }
+    const box = $("#cd8"), bp = $("#portas");
+    const semPortas = (txt) => (bp.innerHTML = `<h4>PORTAS LÓGICAS E TENSÃO</h4>${txt}`);
+    if (!T.cd8) { box.innerHTML = "<h4>CPU DIDÁTICA CD-8</h4>disponível no trace real"; semPortas("disponível no trace real (abra um arquivo seu no app)"); return; }
     if (!T.cd8.suportado) {
       box.innerHTML = `<h4>CPU DIDÁTICA CD-8</h4>Este programa não cabe na CD-8 (8 bits, só inteiros, + e −, if/while, print).<div class="nota-cd8">${esc(T.cd8.motivo)}</div>`;
+      semPortas(`As portas mostram as contas da CPU CD-8, e este programa não cabe nela.<div class="nota-cd8">${esc(T.cd8.motivo)}<br>Experimente um arquivo só com inteiros, + e −, if/while e print, como exemplos/conta_cd8.py.</div>`);
       return;
     }
     const idx = cpuIdx[p.linha] || [];
@@ -214,28 +216,26 @@
     const doMesmo = est.passos.map((q, i) => [q, i]).filter(([q]) => q.linha === p.linha);
     const pos = doMesmo.findIndex(([, i]) => i === est.i);
     const k = idx.length ? idx[Math.min(idx.length - 1, Math.floor((pos / Math.max(1, doMesmo.length)) * idx.length))] : null;
-    if (k == null) { box.innerHTML = "<h4>CPU DIDÁTICA CD-8</h4>esta linha não gera instruções na CD-8"; return; }
+    if (k == null) { box.innerHTML = "<h4>CPU DIDÁTICA CD-8</h4>esta linha não gera instruções na CD-8"; semPortas("esta linha não gera instruções na CD-8"); return; }
     const c = T.cd8.passos[k];
     box.innerHTML = `<h4>CPU DIDÁTICA CD-8 · linha ${p.linha} · instrução ${idx.indexOf(k) + 1} de ${idx.length}</h4>
       <div class="regs">${c.reg.map((v, r) => `<div class="reg"><b>R${r}</b>${v > 127 ? v - 256 : v}<span class="bits">${bin8(v)}</span></div>`).join("")}</div>
       <div>PC <b>${c.pc}</b> · <span class="instr">${esc(c.instrucao)}</span> · Z=${c.z} N=${c.n}</div>
-      ${portas(idx.filter((j) => j <= k).map((j) => T.cd8.passos[j].ula).filter(Boolean).pop(), c.ula)}
       <div class="nota-cd8">modelo didático: o seu código compilado para uma CPU de 8 bits feita de portas lógicas (não é a sua CPU real)</div>`;
-    const det = box.querySelector("details");
-    if (det) { det.open = est.portasAbertas; det.ontoggle = () => (est.portasAbertas = det.open); }
+    bp.innerHTML = portas(idx.filter((j) => j <= k).map((j) => T.cd8.passos[j].ula).filter(Boolean).pop(), c.ula);
   }
   // camada portas + tensão: as 8 colunas da ULA, bit 7 à esquerda (como se escreve um número)
   function portas(u, agora) {                       // u = última conta da ULA nesta linha até aqui
-    if (!u) return '<div class="nota-cd8">esta instrução não passa pela ULA (sem conta nas portas)</div>';
+    if (!u) return '<h4>PORTAS LÓGICAS E TENSÃO</h4>esta linha não faz conta na ULA (só move valores): nenhuma porta é acionada.';
     const cols = [...u.colunas].reverse(), soma = "vai" in u.colunas[0];
     const linha = (rot, k, volts) => `<tr><th>${rot}</th>${cols.map((c) => `<td class="b${c[k]}">${volts ? (c[k] ? "3,3 V" : "0 V") : c[k]}</td>`).join("")}</tr>`;
-    return `<details class="portas"><summary>⚡ portas e tensão · ${agora ? "" : "última conta da linha · "}${u.op} ${u.a} e ${u.b} · ${u.nands} portas NAND</summary>
+    return `<div class="portas"><h4>⚡ PORTAS LÓGICAS E TENSÃO · ${agora ? "" : "última conta da linha · "}${u.op} ${u.a} e ${u.b} · ${u.nands} portas NAND</h4>
       <table><tr><th></th>${cols.map((_, i) => `<th>bit ${7 - i}</th>`).join("")}</tr>
       ${linha("A", "a")}${linha(u.op === "SUB" ? "¬B" : "B", "b")}${soma ? linha("vem", "vem") : ""}
       ${linha("saída", "s")}${soma ? linha("vai", "vai") : ""}${linha("tensão", "s", true)}</table>
       <div class="nota-cd8">${soma ? "cada coluna é um somador completo (15 NANDs): soma = A ⊕ B ⊕ vem; vai = A·B + vem·(A ⊕ B). O vai-um anda da direita para a esquerda." : "cada coluna é uma porta " + u.op + " independente."}
       ${u.op === "SUB" ? " Subtrair = somar o complemento de 2: B invertido (¬B) e vem = 1 na coluna 0." : ""}
-      Tensão: modelo didático com 1 = 3,3 V e 0 = 0 V (chips reais usam faixas).</div></details>`;
+      Tensão: modelo didático com 1 = 3,3 V e 0 = 0 V (chips reais usam faixas).</div></div>`;
   }
   new MutationObserver(desenhar).observe($("#contador"), { childList: true, characterData: true, subtree: true });
   desenhar();

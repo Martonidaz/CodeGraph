@@ -249,10 +249,10 @@ def test_fisica_tokens_ast_cd8(pg, pasta):
     assert "R0" in q.locator("#cd8").text_content()
     fr = next(f for f in pg.frames if "trace=" in f.url)               # vai ao último passo da linha 2 (a soma)
     fr.evaluate("(() => { const e = window.__codegraph; let k = -1; e.passos.forEach((p, i) => { if (p.linha === 2) k = i; }); e.irPara(k); })()")
-    q.locator("#cd8 details.portas summary").wait_for()
-    assert "ADD 2 e 3" in q.locator("#cd8 .portas summary").text_content()
-    q.locator("#cd8 .portas summary").click()
-    assert "3,3 V" in q.locator("#cd8 .portas table").text_content()
+    q.locator("#prog-mais").click()                                  # portas e tensão
+    q.locator("#portas .portas h4").wait_for()
+    assert "ADD 2 e 3" in q.locator("#portas h4").text_content()
+    assert "3,3 V" in q.locator("#portas table").text_content()
 
 
 def test_tela_cheia(pg):

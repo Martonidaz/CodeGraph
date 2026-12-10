@@ -59,6 +59,7 @@
       <li><label><input type="checkbox" data-nivel="pilha" checked> <i style="background:var(--bc)"></i> pilha de avaliação</label></li>
       <li><label><input type="checkbox" data-nivel="memoria" checked> <i style="background:var(--mem)"></i> memória (frames e heap)</label></li>
       <li><label><input type="checkbox" data-nivel="cd8"> <i style="background:var(--gate)"></i> CPU didática CD-8</label></li>
+      <li><label><input type="checkbox" data-nivel="portas"> <i style="background:#ffd27a"></i> portas lógicas e tensão</label></li>
       <li><label><input type="checkbox" data-nivel="saida" checked> <i style="background:var(--gate)"></i> SO / saída</label></li>
     </ul>
     <h2 data-nivel-bloco="codigo">Código</h2>
@@ -76,6 +77,7 @@
     <div class="selo" data-nivel-bloco="memoria">● memória do processo · endereços virtuais</div>
     <div id="mergulho" class="mergulho" hidden aria-live="polite"></div>
     <div id="cd8" class="cd8 mono" data-nivel-bloco="cd8" aria-label="CPU didática CD-8"></div>
+    <div id="portas" class="cd8 portas-card mono" data-nivel-bloco="portas" aria-label="Portas lógicas e tensão" hidden></div>
     <svg id="palco" role="img" aria-label="Diagrama de memória"></svg>
     <div class="terminal mono" id="terminal" data-nivel-bloco="saida" aria-live="polite"><span class="prompt" id="prompt-term">$ python listas.py</span><div id="saida"></div></div>
   </section>
