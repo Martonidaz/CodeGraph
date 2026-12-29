@@ -1,40 +1,56 @@
-# code_graph
+# CodeGraph
 
-Gera diagramas Mermaid de código Python com nível de abstração ajustável
-(módulos → chamadas → fluxo de controle). A estrutura vem só de análise
-estática (`ast`): toda aresta existe no código. Requer Python 3.10+.
+Desenha programas em Python como grafos, do projeto inteiro até o bytecode.
 
-## Uso
-    python codegraph.py exemplos/exemplo.py --nivel chamadas
-    python codegraph.py exemplos/fluxo.py --nivel fluxo --funcao classificar
-    python codegraph.py exemplos/hello.py --nivel fluxo        # fluxo do módulo
-    python codegraph.py exemplos/hello.py --nivel tokens       # também: ast, bytecode
+Toda linha do desenho existe no código. Quando uma chamada só se resolve durante a execução, o
+CodeGraph a mostra com destino `?`, em vez de adivinhar.
 
-Gera um `.md` ao lado do arquivo; abra no VS Code com Ctrl+Shift+V.
+![O CodeGraph aberto num projeto](docs/tela.jpg)
 
-## Arestas do nível `chamadas`
-- `chama` (sólida): chamada direta resolvida estaticamente
-- `referencia` (tracejada): nome usado, mas não chamado ali
-- `dinamica` (⚠️ para um nó `?`): só se resolve em execução; o destino não é chutado
+## Como usar
 
-## Estrutura
-- `codegraph.py`: ponto de entrada
-- `nucleo/modelo.py`: o que é uma aresta
-- `nucleo/analise/`: `definicoes.py` (nós), `chamadas.py`, `fluxo.py`, `tokens.py`, `arvore.py`, `bytecode.py`
-- `nucleo/saida/`: `mermaid.py` (diagramas) e `tabelas.py` (tokens, bytecode)
-- `nucleo/cli.py`: argumentos da linha de comando
-- `docs/`: explicações linha a linha
-- `exemplos/`, `tests/`
+Requer Python 3.10 ou mais novo. Não precisa instalar nenhuma biblioteca.
+
+**Na tela**, com editor e desenho lado a lado:
+
+```
+python codegraph.py abrir exemplos/projeto_loja
+```
+
+O endereço é `http://127.0.0.1:8765` e só funciona no seu computador.
+
+**No terminal**, para gerar um diagrama Mermaid num arquivo `.md`:
+
+```
+python codegraph.py exemplos/exemplo.py --nivel chamadas
+python codegraph.py exemplos/fluxo.py --nivel fluxo --funcao classificar
+```
+
+## O que dá para ver
+
+| Nível | Mostra | Onde |
+|---|---|---|
+| Projeto | quem importa quem | tela |
+| Classes | diagrama UML | tela |
+| `chamadas` | quem chama quem num arquivo | tela e terminal |
+| `fluxo` | os caminhos dentro de uma função | tela e terminal |
+| `tokens`, `ast`, `bytecode` | como o Python lê o código | terminal |
+
+Nas chamadas, linha cheia é chamada direta, linha tracejada é um nome só citado, e ⚠️ é o que só se
+sabe durante a execução.
+
+A tela também mede tempo por função, cobertura e crescimento do custo, O(·). Essas medidas e a
+visão Física executam o seu código; os grafos, não.
 
 ## Testes
-    python tests/test_exemplo.py
-    python tests/test_fluxo.py
-    python tests/test_niveis_reais.py
 
-## Próximos passos (fora do MVP)
-- Nível `modulos` (grafo quociente) e análise de pastas
-- Extensão VS Code com webview
-- tree-sitter para outras linguagens
-- Explicações/rótulos por LLM (nunca a estrutura)
-- Projeto inteiro com cache
-- Inferir destino de `dinamica` quando há um só candidato; resolver `getattr` com literal
+```
+pip install pytest
+python -m pytest tests --ignore=tests/ui
+```
+
+## Para ler mais
+
+- [O que já foi feito e o que falta](docs/ROADMAP.md)
+- [Os níveis reais, linha a linha](docs/explicacao-niveis-reais.md)
+- [A CPU didática de 8 bits](docs/cpu-cd8.md)
